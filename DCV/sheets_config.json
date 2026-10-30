@@ -1,0 +1,57 @@
+{
+  "credentials": "~/.config/gspread/service_account.json",
+  "sheets": [
+    {
+      "artist": "Atsushi Kaga",
+      "spreadsheet": "https://docs.google.com/spreadsheets/d/ここにID/edit",
+      "worksheet": "Data Sheet"
+    },
+    {
+      "artist": "Izumi Kato",
+      "spreadsheet": "https://docs.google.com/spreadsheets/d/ここにID/edit",
+      "worksheet": "Data Sheet"
+    },
+    {
+      "artist": "Kohei Nawa",
+      "spreadsheet": "https://docs.google.com/spreadsheets/d/ここにID/edit",
+      "worksheet": "Data Sheet"
+    },
+    {
+      "artist": "Miwa Komatsu",
+      "spreadsheet": "https://docs.google.com/spreadsheets/d/ここにID/edit",
+      "worksheet": "Data Sheet"
+    },
+    {
+      "artist": "Tomokazu Matsuyama",
+      "spreadsheet": "https://docs.google.com/spreadsheets/d/ここにID/edit",
+      "worksheet": "Data Sheet"
+    },
+    {
+      "artist": "Kazuo Shiraga",
+      "spreadsheet": "https://docs.google.com/spreadsheets/d/ここにID/edit",
+      "worksheet": "Data Sheet"
+    },
+    {
+      "artist": "Yayoi Kusama",
+      "spreadsheet": "https://docs.google.com/spreadsheets/d/ここにID/edit",
+      "worksheet": "Data Sheet"
+    },
+    {
+      "artist": "Yu Nishimura",
+      "spreadsheet": "https://docs.google.com/spreadsheets/d/ここにID/edit",
+      "worksheet": "Data Sheet"
+    }
+  ],
+  "name_map": {
+    "加賀温": "Atsushi Kaga",
+    "加藤泉": "Izumi Kato",
+    "名和晃平": "Kohei Nawa",
+    "小松美羽": "Miwa Komatsu",
+    "松山智一": "Tomokazu Matsuyama",
+    "白髪一雄": "Kazuo Shiraga",
+    "草間彌生": "Yayoi Kusama",
+    "西村有": "Yu Nishimura",
+    "José Parlá": "Jose Parla",
+    "Invader": "invader"
+  }
+}

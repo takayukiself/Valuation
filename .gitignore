@@ -1,0 +1,26 @@
+# Mac が作るファイル
+.DS_Store
+
+# Python のキャッシュ
+__pycache__/
+*.pyc
+
+# データ(Mutual Art 由来・社内調査)は GitHub に上げない
+DCV/data/
+DCV/data_*/
+DCV/artist_institutions.csv
+
+# 推定結果(データから再実行で作れる)
+DCV/hedonic_3/out/
+*.pkl
+DCV/_archive/out_per_artist/
+DCV/_archive/out_pooled/
+DCV/_archive/*.csv
+
+# 顧客向け資料・入力・画像
+DCV/proposal/out/
+DCV/proposal/input.xlsx
+DCV/proposal/images/
+
+# レポート PDF(推定結果を含む。build_report.py で作り直せる)
+DCV/report/*.pdf

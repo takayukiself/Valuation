@@ -1,0 +1,16 @@
+{
+  "origins": ["2014Q4", "2017Q4", "2020Q4"],
+  "horizon_years": 5,
+  "min_lots": 30,
+  "artists": "all",
+  "criteria": {
+    "coverage90": [0.85, 0.95],
+    "coverage50": [0.40, 0.60],
+    "bias_abs_max": 0.10
+  },
+  "repeat_sales": {
+    "buy_cost": 0.09,
+    "sell_cost": 0.09,
+    "max_years_before_origin": 3
+  }
+}

@@ -96,7 +96,8 @@ def _collapse(s, k, keep=()):
     return s.where(s.isin(ok), "Other")
 
 
-def load_panel(data_dir=DATA_DIR, verbose=True):
+def load_panel(data_dir=DATA_DIR, verbose=True, until=None):
+    """until: この日付以前の落札だけ使う(バックテスト用)。省略時は今日まで。"""
     fx = _fx_lookup()
     frames = []
     for f in sorted(glob.glob(os.path.join(data_dir, "*.csv"))):
@@ -107,7 +108,8 @@ def load_panel(data_dir=DATA_DIR, verbose=True):
         frames.append(d)
     df = pd.concat(frames, ignore_index=True)
     df["date"] = pd.to_datetime(df["Auction_date"], errors="coerce")
-    df = df[df["date"].notna() & (df["RP"] > 0) & (df["date"] <= pd.Timestamp.today())].copy()
+    last = pd.Timestamp.today() if until is None else pd.Timestamp(until)
+    df = df[df["date"].notna() & (df["RP"] > 0) & (df["date"] <= last)].copy()
 
     yr = df["date"].dt.year
     rate = np.array([_rate(y, c, fx) for y, c in zip(yr, df["Currency"])])
@@ -470,8 +472,8 @@ def shrink_drift(trends):
 # ============================================================
 # 5. まとめて推定
 # ============================================================
-def fit_all(data_dir=DATA_DIR, verbose=True):
-    df = load_panel(data_dir, verbose)
+def fit_all(data_dir=DATA_DIR, verbose=True, until=None):
+    df = load_panel(data_dir, verbose, until)
     end_q = df["q"].max()
     if verbose:
         print(f"[data] {df['artist'].nunique()} 作家, 落札 {len(df)} 件, "
@@ -529,7 +531,7 @@ def value_work(model, artist, medium, size_cm, house="Christie's", place="USA",
     calib = model.get("calib")                     # 旧 model.pkl には無い -> 設定値
     r = cfg["R_DISCOUNT"] if r is None else r
     if rho is None:
-        rho = calib["rho"] if calib else cfg["EPS_PERSIST"]
+        rho = calib["rho"] if calib and calib.get("rho") is not None else cfg["EPS_PERSIST"]
     hed = model["hed"]
     # 制作年はヴィンテージ効果として評価起点(現在)の年齢で固定する
     x, used = hed["design"].target_row(medium, size_cm, house, place, creation_year, edition,

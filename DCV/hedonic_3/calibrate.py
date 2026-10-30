@@ -28,10 +28,11 @@ def band_of(hp_usd):
 def buyer_premium(df):
     """ハウス × 価格帯の RP/HP 中央値。件数が少ないセルは価格帯全体(全ハウス)の中央値で埋める。"""
     d = df.assign(ratio=df["RP"] / df["HP"])
-    d = d[(d["ratio"] > 1.0005) & (d["ratio"] < 1.45) & (d["date"].dt.year >= PREMIUM_SINCE)].copy()
+    since = min(PREMIUM_SINCE, int(df["date"].dt.year.max()) - 5)   # 過去時点まででの推定(バックテスト)にも対応
+    d = d[(d["ratio"] > 1.0005) & (d["ratio"] < 1.45) & (d["date"].dt.year >= since)].copy()
     d["band"] = band_of(d["rp_usd"] / d["ratio"]).to_numpy()
     cell = d.groupby(["house", "band"])["ratio"].agg(["median", "size"])
-    by_band = d.groupby("band")["ratio"].median()
+    by_band = d.groupby("band")["ratio"].median().reindex(BAND_LABELS).fillna(d["ratio"].median())
     houses = sorted(df["house"].unique())
     rows = []
     for h in houses:
@@ -100,6 +101,10 @@ def calibrate(df, hed, verbose=True):
     prem = buyer_premium(df)
     pairs = repeat_pairs(df, residuals(df, hed))
     rho = estimate_rho(pairs)
+    if "全ペア" not in rho.index:                  # ペアが少なすぎる(過去時点まで) -> h3 の設定値を使う
+        if verbose:
+            print(f"[calib] リピートセールが {len(pairs)} 組しかないので rho は設定値を使う")
+        return {"premium": prem, "rho": None, "rho_table": rho, "pairs": pairs}
     if verbose:
         major = prem[prem["house"].isin(["Christie's", "Sotheby's", "Phillips"])]
         print(f"[calib] 買い手手数料 RP/HP: 大手 {major['rp_hp'].min():.2f}〜{major['rp_hp'].max():.2f}"

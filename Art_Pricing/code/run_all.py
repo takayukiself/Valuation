@@ -8,9 +8,10 @@
     python3 code/run_all.py --skip-backtest  # バックテスト(約 5 分)を省く
 
 手順:
-  0. data/raw/ の最新スナップショットが前回から変わっていれば ingest_sheets.py で data/clean/ を作り直す
+  0. data/raw/ の最新スナップショットが前回から変わっていれば ingest_sheets.py で data/clean/ を、
+     extract_galleries.py でギャラリーの所属の推移(data/reference/gallery_history.csv)を作り直す
   1. 前回の結果(results/ の最新フォルダ)とコード・データの指紋を比べ、同じなら何もしない
-  2. results/<YYYY-MM-DD_HHMM>/ を作り、fit → event_study → backtest → build_report を順に実行
+  2. results/<YYYY-MM-DD_HHMM>/ を作り、fit → event_study → backtest → gallery_tier → comparables → screening → build_report を順に実行
   3. 途中で失敗したら、そのフォルダ名の末尾に _failed を付ける
 """
 import os, sys, argparse, subprocess, time
@@ -22,6 +23,9 @@ STEPS = [
     ("推定", "model/fit.py"),
     ("ギャラリー・美術館の効果", "analysis/event_study.py"),
     ("バックテスト", "validation/backtest.py"),
+    ("ギャラリーの格", "analysis/gallery_tier.py"),
+    ("類似作品のトレンド", "analysis/comparables.py"),
+    ("上昇トレンドの作品群", "analysis/screening.py"),
     ("解説 PDF", "report/build_report.py"),
 ]
 
@@ -48,8 +52,13 @@ def main():
     if raw and (fp["data_raw"] != fp_prev.get("data_raw") or not os.listdir(paths.CLEAN)):
         print(f"[run_all] 原本 {os.path.relpath(raw, paths.ROOT)} が前回と違うので取り込み直す")
         code, _ = run("ingest/ingest_sheets.py", os.environ.copy(), "--local", raw)
+        code = code or run("ingest/extract_galleries.py", os.environ.copy(), "--local", raw)[0]
         if code:
             raise SystemExit("[run_all] 取り込みに失敗")
+        fp = paths.fingerprint()
+
+    if raw and not os.path.exists(os.path.join(paths.REF, "gallery_history.csv")):
+        run("ingest/extract_galleries.py", os.environ.copy(), "--local", raw)
         fp = paths.fingerprint()
 
     # 1. 変更の確認

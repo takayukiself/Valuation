@@ -43,6 +43,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # ---------------- config ----------------
 DATA_DIR = paths.CLEAN                             # data/clean/(ingest_sheets.py の出力)
 FX_PATH  = os.path.join(paths.REF, "fx_rates.csv")
+BIRTH_PATH = os.path.join(paths.REF, "artist_birth_years.csv")   # 制作年の誤り(生年より前など)を除くのに使う
+MIN_AGE_AT_CREATION = 10                           # 生年 + この年数より前の制作年は入力ミスとして欠損扱い
 FX_CONST = {"USD": 1.0, "CAD": 0.73, "MXN": 0.055, "SEK": 0.095, "PHP": 0.018, "NZD": 0.60,
             "MYR": 0.22, "ZAR": 0.055, "PLN": 0.25, "INR": 0.012, "DKK": 0.145}  # 表に無い通貨
 
@@ -132,6 +134,15 @@ def load_panel(data_dir=DATA_DIR, verbose=True, until=None):
     df["size_cm"] = size.fillna(df.assign(s=size).groupby("artist")["s"].transform("median"))
     df["size_cm"] = df["size_cm"].fillna(size.median())
 
+    if os.path.exists(BIRTH_PATH) and "Creation_year" in df:
+        birth = pd.read_csv(BIRTH_PATH).set_index("artist")["birth_year"]
+        lim = df["artist"].map(birth) + MIN_AGE_AT_CREATION
+        bad = df["Creation_year"] < lim
+        if bad.any():
+            if verbose:
+                print(f"[data] 制作年が生年 + {MIN_AGE_AT_CREATION} 年より前の {int(bad.sum())} 行は制作年を欠損扱い: "
+                      + ", ".join(f"{a}({n})" for a, n in df.loc[bad, "artist"].value_counts().items()))
+            df.loc[bad, "Creation_year"] = np.nan
     add_vintage_edition(df)
 
     med = df["Medium"].fillna("Unknown").replace({"Unknown": "Other"})
@@ -457,6 +468,10 @@ def shrink_drift(trends):
     dbar = np.sum(w * d) / np.sum(w)
     Qs = np.sum(w * (d - dbar) ** 2)
     tau2 = max(0.0, (Qs - (len(d) - 1)) / (np.sum(w) - np.sum(w ** 2) / np.sum(w)))
+    # 市場平均は作家間のばらつき tau2 も入れた重みで取り直す(下の縮小と同じ前提にする)。
+    # 1/v だけだと推定誤差の小さい大手数人(Hockney・Warhol)がほぼ平均を決めてしまう
+    wr = 1 / (v + tau2)
+    dbar = np.sum(wr * d) / np.sum(wr)
     if tau2 > 0:
         prec = 1 / v + 1 / tau2
         ds = (d / v + dbar / tau2) / prec

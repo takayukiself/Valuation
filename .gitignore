@@ -15,3 +15,7 @@ Art_Pricing/data/reference/*
 # 結果(推定結果・図・解説 PDF・提案書。コードとデータから作り直せる)
 Art_Pricing/results/
 *.pkl
+
+# 入力シート
+Art_Pricing/input/
+!Art_Pricing/data/reference/artist_birth_years.csv

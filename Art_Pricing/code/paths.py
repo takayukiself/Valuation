@@ -6,7 +6,8 @@ Art_Pricing のフォルダ構成と、日付付き結果フォルダの管理(�
       data/raw/<スナップショット>/   スプレッドシートからダウンロードした Excel(原本)
       data/clean/                   作家別 CSV(ingest_sheets.py の出力。モデルはこれを読む)
       data/reference/               為替レート・ギャラリー所属/美術館収蔵の一覧
-      data/proposal_input/          提案書の入力シート input.xlsx と作品画像 images/
+      data/proposal_input/          提案書の入力シート input.xlsx と作品画像 images/(現在は使っていない)
+      input/                        解説 PDF 用の入力シート(類似作品_入力.xlsx)
       code/                         コード(このファイルがある所)
       results/<YYYY-MM-DD_HHMM>/    実行ごとの結果(run_all.py または fit.py が作る)
 
@@ -28,6 +29,7 @@ RAW = os.path.join(DATA, "raw")
 CLEAN = os.path.join(DATA, "clean")
 REF = os.path.join(DATA, "reference")
 PROPOSAL_IN = os.path.join(DATA, "proposal_input")
+INPUT = os.path.join(ROOT, "input")                 # 入力シート(類似作品の条件など)。code・data と並ぶフォルダ
 RESULTS = os.path.join(ROOT, "results")
 ENV = "ART_PRICING_RUN"
 INFO = "run_info.json"
@@ -40,9 +42,14 @@ SUB = {
     "artists": "figures/artists",     # 作家ごとの図
     "backtest": "backtest",
     "event_study": "event_study",
+    "gallery": "gallery",             # ギャラリーの格と価格指数
+    "comparables": "comparables",     # 類似作品のトレンド
+    "screening": "screening",         # 上昇トレンドの作品群のスクリーニング
     "report": "report",               # 解説 PDF
     "predictions": "predictions",     # predict.py の出力
-    "proposals": "proposals",         # 提案書
+    "internal_buy": "社内/仕入れ判断",  # 社内資料(取得原価・粗利を含む)
+    "internal_price": "社内/価格設定",
+    "proposals": "顧客提案",           # 顧客向け提案書
 }
 
 
@@ -97,6 +104,7 @@ def fingerprint():
         "data_clean": _hash_files(glob.glob(os.path.join(CLEAN, "*.csv"))),
         "data_raw": _hash_files(glob.glob(os.path.join(raw, "*"))) if raw else None,
         "data_reference": _hash_files(glob.glob(os.path.join(REF, "*"))),
+        "data_input": _hash_files(glob.glob(os.path.join(INPUT, "*.xlsx"))),
     }
 
 

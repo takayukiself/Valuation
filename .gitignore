@@ -5,22 +5,13 @@
 __pycache__/
 *.pyc
 
-# データ(Mutual Art 由来・社内調査)は GitHub に上げない
-DCV/data/
-DCV/data_*/
-DCV/artist_institutions.csv
+# データ(Mutual Art 由来・社内調査・顧客の入力と画像)は GitHub に上げない
+Art_Pricing/data/*
+# 為替レートは公開情報なのでコードと一緒に管理する
+!Art_Pricing/data/reference/
+Art_Pricing/data/reference/*
+!Art_Pricing/data/reference/fx_rates.csv
 
-# 推定結果(データから再実行で作れる)
-DCV/hedonic_3/out/
+# 結果(推定結果・図・解説 PDF・提案書。コードとデータから作り直せる)
+Art_Pricing/results/
 *.pkl
-DCV/_archive/out_per_artist/
-DCV/_archive/out_pooled/
-DCV/_archive/*.csv
-
-# 顧客向け資料・入力・画像
-DCV/proposal/out/
-DCV/proposal/input.xlsx
-DCV/proposal/images/
-
-# レポート PDF(推定結果を含む。build_report.py で作り直せる)
-DCV/report/*.pdf

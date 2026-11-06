@@ -2,14 +2,14 @@
 """
 入力シート(Excel)から、作品ごとの TV 表・グラフと顧客向け購入提案書(A4 1 枚)を作る
 ==================================================================================
-    python3 proposal/make_proposal.py --init     # proposal/input.xlsx(入力シート)を作る。既にあれば作らない
-    python3 proposal/make_proposal.py            # input.xlsx の「作品」シートの各行について提案書を作る
+    python3 code/proposal/make_proposal.py --init   # data/proposal_input/input.xlsx(入力シート)を作る。既にあれば作らない
+    python3 code/proposal/make_proposal.py          # input.xlsx の「作品」シートの各行について提案書を作る
 
-入力はすべて proposal/input.xlsx で行う(Python を触る必要はない)。
+入力はすべて data/proposal_input/input.xlsx で行う(Python を触る必要はない)。
     「作品」シート: 1 行 = 1 作品。作家・種別・ハウス・開催地はプルダウンから選ぶ(モデルにある名前の一覧)。
                    「作成」列に ○ を付けた行だけ作る(全行空欄なら全行)。
     「設定」シート: 為替レート・手数料・推奨基準・保有年数・持続率 rho・提案者名。
-    画像: proposal/images/ にファイルを置き、「画像ファイル」列にファイル名を書く。空欄なら枠だけ出る
+    画像: data/proposal_input/images/ にファイルを置き、「画像ファイル」列にファイル名を書く。空欄なら枠だけ出る
           (後から画像を置いて再実行すれば差し込まれる)。
 
 立場: 顧客の購入から売却までを仲介する。顧客の負担は
@@ -18,11 +18,13 @@
 市場価格はオークション落札価格(買い手手数料込み)相当とみなし、hedonic_3 の TV 分布(USD)を使う。
 金額は「設定」シートの為替レートで円にして表示する(入力の提示価格も円)。
 
-出力: proposal/out/<日付>_<作家>_<タイトル or サイズ>/
+使うモデル: results/ の最新フォルダの model.pkl(提案書もそのフォルダの proposals/ に出る = どのモデルで作ったか分かる)
+
+出力: results/<日時>/proposals/<日付>_<作家>_<タイトル or サイズ>/
     tv_table.csv   保有年数ごとの市場価格の分布・手取り・元本確保確率・年率リターンの分位点(円)
     tv_chart.png   市場価格の見通しのグラフ
     proposal.pdf   顧客向け購入提案書 A4 1 枚
-    proposal/out/summary.csv  今回作った全作品の判定一覧
+    results/<日時>/proposals/summary.csv  今回作った全作品の判定一覧
 
 元本確保確率: 保有 h 年後の売却手取りが取得コストを上回る確率(要求収益率 0 のとき)。
 推奨購入上限: 元本確保確率が「推奨基準」になる提示価格。損益分岐価格: 同 50%(= 年率リターン中央値 0)。
@@ -48,13 +50,12 @@ from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph, Table, TableStyle
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "hedonic_3"))
+sys.path.insert(0, os.path.join(HERE, ".."))
+import paths                                     # noqa: E402
 import h3                                        # noqa: E402
 
-MODEL = os.path.join(HERE, "..", "hedonic_3", "out", "model.pkl")
-INPUT = os.path.join(HERE, "input.xlsx")
-IMAGES = os.path.join(HERE, "images")
-OUT_ROOT = os.path.join(HERE, "out")
+INPUT = os.path.join(paths.PROPOSAL_IN, "input.xlsx")
+IMAGES = os.path.join(paths.PROPOSAL_IN, "images")
 
 # ---------------- 入力シートの定義 ----------------
 S_WORKS, S_SETTINGS, S_LISTS = "作品", "設定", "選択肢"
@@ -71,7 +72,7 @@ WORK_COLS = [  # (見出し, 説明, 列幅)
     ("想定売却ハウス", "プルダウン(一覧に無いハウスは Other 扱い)", 20),
     ("開催地", "プルダウン(一覧に無い国は Other 扱い)", 12),
     ("提示価格(円)", "手数料抜き。空欄なら推奨購入上限だけ出す", 14),
-    ("画像ファイル", "proposal/images/ に置いたファイル名。空欄なら枠だけ", 22),
+    ("画像ファイル", "data/proposal_input/images/ に置いたファイル名。空欄なら枠だけ", 22),
     ("持続率ρ(個別)", "空欄なら設定シートの値", 10),
 ]
 SETTINGS = [  # (項目, 既定値, 説明)
@@ -82,7 +83,7 @@ SETTINGS = [  # (項目, 既定値, 説明)
     ("保有年数", 5, "年"),
     ("要求収益率(年)", 0.0, "0 なら『元本確保』の確率。例 0.03 = 年 3% を上回る確率"),
     ("持続率ρ", None, "空欄ならリピートセールからの推定値。安く買えた差のうち売却時まで残る割合"),
-    ("提案者名", "DCV", "提案書のヘッダーに表示"),
+    ("提案者名", "Art_Pricing", "提案書のヘッダーに表示"),
 ]
 
 # ---------------- 見た目 ----------------
@@ -181,14 +182,14 @@ def _num(v):
 
 def read_input(model, path=INPUT):
     if not os.path.exists(path):
-        raise SystemExit(f"{path} が無い。先に python3 proposal/make_proposal.py --init で作る。")
+        raise SystemExit(f"{path} が無い。先に python3 code/proposal/make_proposal.py --init で作る。")
     st = pd.read_excel(path, sheet_name=S_SETTINGS, header=0)
     cfg = {k: v for k, v in zip(st["項目"], st["値"])}
     get = lambda k, d: d if pd.isna(cfg.get(k, np.nan)) else cfg[k]
     base = dict(fx=float(get("為替レート(円/USD)", 150)), buy_cost=float(get("購入手数料", 0.09)),
                 sell_cost=float(get("売却手数料", 0.09)), target_prob=float(get("推奨基準(元本確保確率)", 0.6)),
                 horizon=int(get("保有年数", 5)), r=float(get("要求収益率(年)", 0.0)),
-                rho=_num(cfg.get("持続率ρ")), advisor=str(get("提案者名", "DCV")))
+                rho=_num(cfg.get("持続率ρ")), advisor=str(get("提案者名", "Art_Pricing")))
 
     df = pd.read_excel(path, sheet_name=S_WORKS, header=0, skiprows=[1], dtype=object)
     df = df[df["作家"].notna()]
@@ -219,7 +220,7 @@ def read_input(model, path=INPUT):
         img = str(r["画像ファイル"]).strip() if pd.notna(r["画像ファイル"]) else ""
         img_path = os.path.join(IMAGES, img) if img else None
         if img_path and not os.path.exists(img_path):
-            warn.append(f"画像 {img} が proposal/images/ に無いので枠だけ出す"); img_path = None
+            warn.append(f"画像 {img} が data/proposal_input/images/ に無いので枠だけ出す"); img_path = None
         price_yen = _num(r["提示価格(円)"])
         a = SimpleNamespace(**base)
         a.__dict__.update(
@@ -235,9 +236,10 @@ def read_input(model, path=INPUT):
 
 
 # ---------------- 評価 ----------------
-def load_model(path=MODEL):
+def load_model(path=None):
+    path = path or paths.model_path()
     if not os.path.exists(path):
-        raise SystemExit("hedonic_3/out/model.pkl が無い。先に python3 hedonic_3/fit.py を実行。")
+        raise SystemExit(f"{path} が無い。先に python3 code/run_all.py を実行。")
     with open(path, "rb") as f:
         return pickle.load(f)
 
@@ -468,7 +470,7 @@ def build_pdf(ev, a, chart_path, path):
 def make_one(model, a):
     ev = evaluate(model, a)
     name = a.title or f"{ev['size']:g}cm"
-    out = os.path.join(OUT_ROOT, re.sub(r"[^\w\-]+", "_", f"{datetime.date.today():%Y%m%d}_{ev['artist']}_{name}"))
+    out = os.path.join(paths.out("proposals"), re.sub(r"[^\w\-]+", "_", f"{datetime.date.today():%Y%m%d}_{ev['artist']}_{name}"))
     os.makedirs(out, exist_ok=True)
     save_table(ev, a, os.path.join(out, "tv_table.csv"))
     plot_chart(ev, os.path.join(out, "tv_chart.png"), a,
@@ -483,8 +485,8 @@ def make_one(model, a):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="入力シート(proposal/input.xlsx)から顧客向け購入提案書を作る")
-    ap.add_argument("--init", action="store_true", help="入力シート proposal/input.xlsx を作る(既にあれば作らない)")
+    ap = argparse.ArgumentParser(description="入力シート(data/proposal_input/input.xlsx)から顧客向け購入提案書を作る")
+    ap.add_argument("--init", action="store_true", help="入力シート data/proposal_input/input.xlsx を作る(既にあれば作らない)")
     ap.add_argument("--input", default=INPUT)
     a = ap.parse_args()
     model = load_model()
@@ -512,8 +514,9 @@ def main():
                         "元本確保確率": ev["res"]["table"].iloc[-1].get("P_beat_cost"),
                         "画像": "あり" if w.image else "なし", "出力": out})
     if summary:
-        pd.DataFrame(summary).to_csv(os.path.join(OUT_ROOT, "summary.csv"), index=False, encoding="utf-8-sig")
-        print(f"[out]   {len(summary)} 件。一覧: {os.path.join(OUT_ROOT, 'summary.csv')}")
+        P = paths.out("proposals")
+        pd.DataFrame(summary).to_csv(os.path.join(P, "summary.csv"), index=False, encoding="utf-8-sig")
+        print(f"[out]   {len(summary)} 件。一覧: {os.path.join(P, 'summary.csv')}")
     if errors:
         raise SystemExit(f"{len(errors)} 行は入力エラーで作っていない(上の [error] を参照)")
 

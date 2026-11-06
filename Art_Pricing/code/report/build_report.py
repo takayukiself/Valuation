@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-hedonic_3 のモデル解説 PDF を作る
+Art_Pricing のモデル解説 PDF を作る(hedonic_3 モデル)
 =================================
-    python3 hedonic_3/fit.py && python3 hedonic_3/event_study.py   # 先に推定
-    python3 report/build_report.py                                  # -> report/DCV_モデル解説_<日付>.pdf
+    python3 code/run_all.py                # 通常はこちら(推定・検証の後にこの PDF まで作る)
+    python3 code/report/build_report.py    # 単独: results/ の最新フォルダの結果から作り直す
+    -> results/<日時>/report/Art_Pricing_モデル解説_<日時>.pdf
 
-表・数値は hedonic_3/out/ の CSV と model.pkl から読む(推定し直したら再実行すれば数値が追従する)。
+表・数値は結果フォルダの CSV と model.pkl から読む(推定し直したら再実行すれば数値が追従する)。
 考察の文章のうち、データを見て書いた定性的な記述(ピークの時期など)は手で更新すること。
+7 章の作家別の考察は backtest.artist_findings が結果から自動で書く(モデルを変えて再実行すれば文章も変わる)。
 """
-import os, sys, inspect, tempfile, datetime
+import os, sys, json, inspect, tempfile, datetime
 import numpy as np, pandas as pd
 import matplotlib
 matplotlib.use("Agg")
@@ -23,15 +25,12 @@ from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image,
                                 PageBreak, KeepTogether)
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-H3_DIR = os.path.join(HERE, "..", "hedonic_3")
-sys.path.insert(0, H3_DIR)
-import h3, fit, predict, event_study            # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import paths                                    # noqa: E402
+import h3, fit, predict, event_study, backtest  # noqa: E402
 
-OUT = fit.OUT
 TODAY = datetime.date.today().isoformat()
-PDF = os.path.join(HERE, f"DCV_モデル解説_{TODAY}.pdf")
-TITLE = "DCV 作品価格モデル 解説(hedonic_3)"
+TITLE = "Art_Pricing 作品価格モデル 解説(hedonic_3)"
 
 # ---------------- スタイル ----------------
 pdfmetrics.registerFont(UnicodeCIDFont("HeiseiKakuGo-W5"))
@@ -134,17 +133,73 @@ def plot_seasonal(m, path):
     fig.tight_layout(); fig.savefig(path, dpi=160); plt.close(fig)
 
 
+# ---------------- 7 章: バックテスト ----------------
+def backtest_section(A):
+    BT = paths.out("backtest")
+    path = os.path.join(BT, "lots.csv")
+    A(P("7. バックテスト(予測精度の検証)", "h1"))
+    if not os.path.exists(path):
+        A(P("この結果フォルダにバックテストの結果(backtest/lots.csv)が無いため省略。"))
+        A(PageBreak())
+        return
+    cfg = json.load(open(backtest.CONFIG, encoding="utf-8"))
+    lots = pd.read_csv(path)
+    h3.MIN_LOTS = int(cfg["min_lots"])
+    t = backtest.artist_ranking(lots, h3.load_panel(verbose=False))
+    tot = backtest.summarize(lots)
+    H = cfg["horizon_years"]
+
+    A(P("7.1 方法", "h2"))
+    A(P(f"予測起点 {'・'.join(cfg['origins'])} のそれぞれについて、<b>その時点までのデータだけ</b>でモデル全体"
+        f"(指数・属性係数・季節効果・手数料・ρ)を推定し直し、起点の後 1〜{H} 年に実際に売れた作品 "
+        f"{int(tot['n']):,} 件を作品属性から予測して答え合わせした。対象は起点の時点で落札 {cfg['min_lots']} 件以上の作家。"
+        "設定は code/validation/backtest_config.json で変えられる。"))
+
+    A(P("7.2 全体の結果", "h2"))
+    rows = [["項目", "結果", "合格の目安", "判定"]]
+    for k, v, g, ok in backtest.judge(tot, cfg["criteria"]):
+        rows.append([k, v, g, "合格" if ok else "不合格"])
+    A(table(rows, [0.34, 0.26, 0.24, 0.16]))
+    A(P(f"素朴な予測は 2 種類: 「成長なし」(属性で今の適正価格を出し、値動きは 0。誤差 {tot['mae_flat']:.2f})と"
+        f"「作家の直近 2 年の中央値」(属性を見ない。誤差 {tot['mae_naive']:.2f})。モデルの誤差は {tot['mae']:.2f}。"
+        "前者との差は作家ごとの成長率の予測力、後者との差は属性による価格づけの効果を表す。", "cap"))
+    fig_path = os.path.join(BT, "backtest.png")
+    if os.path.exists(fig_path):
+        A(figure(fig_path, "図: バックテストの結果(backtest/backtest.png)"))
+
+    A(PageBreak())
+    A(P("7.3 作家別: データ数・データの年数・的中率の順位", "h2"))
+    A(P(f"順位はそれぞれ、データ数 = モデルに入る落札件数の多い順、データの年数 = 最初から最新の落札までの期間の長い順、"
+        f"的中率 = 90% 範囲の的中率が {backtest.COV_TARGET:.0%} に近い順。偏りは実際の価格が予測より何 % 高かったか"
+        "(マイナスは予測が高すぎた)。「–」はバックテスト未検証。"))
+    r = lambda x: "–" if pd.isna(x) else f"{int(x)}"
+    rows = [["作家", "データ数", "年数", "的中率", "落札件数", "年数(最初の年)", "答え合わせ", "90% 的中率", "偏り"]]
+    for a, x in t.iterrows():
+        rows.append([a, r(x.rank_lots), r(x.rank_years), r(x.rank_cov), f"{int(x.lots):,}",
+                     f"{x.years:.1f} 年({x['first'].year})", "–" if pd.isna(x.n_test) else f"{int(x.n_test):,}",
+                     "–" if pd.isna(x.cov90) else f"{x.cov90:.1%}", "–" if pd.isna(x.bias) else pct(x.bias, 0)])
+    rows[0][1:4] = ["データ数の順位", "年数の順位", "的中率の順位"]
+    A(table(rows, [0.22, 0.08, 0.08, 0.08, 0.09, 0.14, 0.11, 0.11, 0.09], align_right=(1, 2, 3, 4, 6, 7, 8)))
+    A(Spacer(1, 6))
+    A(discussion(backtest.artist_findings(t, cfg["criteria"], cfg["min_lots"]),
+                 "考察(結果から自動生成。モデルを変えて backtest.py を再実行すると更新される)"))
+    A(P("作家別の明細(起点ごとの偏りを含む)は結果フォルダの backtest/artists.csv。", "cap"))
+    A(PageBreak())
+
+
 # ---------------- 本文 ----------------
 def build():
     m = predict.load_model()
+    OUT, FIG, ES = paths.out("tables"), paths.out("figures"), paths.out("event_study")
+    run_name = os.path.basename(paths.run_dir())
     common = pd.read_csv(os.path.join(OUT, "beta_common.csv"), index_col=0)
     summ = pd.read_csv(os.path.join(OUT, "artist_summary.csv"), index_col=0)
     seas = pd.read_csv(os.path.join(OUT, "seasonal.csv"), index_col=0)
-    es_sum = pd.read_csv(os.path.join(OUT, "event_study_detrended_summary.csv"), index_col=0)
-    es_g = pd.read_csv(os.path.join(OUT, "event_study_gallery.csv"))
-    es_m = pd.read_csv(os.path.join(OUT, "event_study_museum.csv"))
-    es_g_ev = pd.read_csv(os.path.join(OUT, "event_study_gallery_events.csv"))
-    es_m_ev = pd.read_csv(os.path.join(OUT, "event_study_museum_events.csv"))
+    es_sum = pd.read_csv(os.path.join(ES, "event_study_detrended_summary.csv"), index_col=0)
+    es_g = pd.read_csv(os.path.join(ES, "event_study_gallery.csv"))
+    es_m = pd.read_csv(os.path.join(ES, "event_study_museum.csv"))
+    es_g_ev = pd.read_csv(os.path.join(ES, "event_study_gallery_events.csv"))
+    es_m_ev = pd.read_csv(os.path.join(ES, "event_study_museum_events.csv"))
 
     hed = m["hed"]
     n_lots, n_art = int(hed["n_by_artist"].sum()), len(hed["artists"])
@@ -207,20 +262,24 @@ def build():
 
     # ===== 1. 全体の流れ =====
     A(P("1. 全体の流れ", "h1"))
-    A(P("データの取り込みから TV 分布の出力まで、4 本のスクリプトを順に実行する。各段の出力が次の段の入力になる。"))
+    A(P("python3 code/run_all.py 1 本で、取り込みからこの PDF までを順に実行し、結果を results/&lt;日時&gt;/ に"
+        "まとめる。コードかデータが前回から変わったときだけ新しいフォルダを作る。"
+        f"この PDF は結果フォルダ {run_name} から作った。"))
     A(table([
-        ["段", "スクリプト", "やること", "出力"],
-        ["0", "ingest_sheets.py", "Excel(Google スプレッドシートのダウンロード)から Mutual Art Raw Data タブを読み、"
-         "人間判定 = True の行だけを分析用の形に整える", "data_sheets/&lt;作家&gt;.csv"],
-        ["1", "hedonic_3/fit.py", "モデル①②を推定し、係数表・指数・季節効果・ドリフト・図を保存",
-         "hedonic_3/out/model.pkl ほか CSV 5 本・図 3 枚"],
-        ["2", "hedonic_3/predict.py", "入力作品の TV 分布と投資指標を計算", "out/predictions/&lt;作品&gt;.csv / .png"],
-        ["補", "hedonic_3/event_study.py", "ギャラリー所属・美術館収蔵の前後で価格がどう動くかを検証(モデル本体には未使用)",
-         "out/4_*.png, 5_*.png, event_study_*.csv"],
-        ["補", "report/build_report.py", "この PDF を out/ の結果から作る", "report/DCV_モデル解説_&lt;日付&gt;.pdf"],
-    ], [0.05, 0.22, 0.45, 0.28]))
+        ["段", "スクリプト(code/ 以下)", "やること", "出力"],
+        ["0", "ingest/ingest_sheets.py", "Excel(Google スプレッドシートのダウンロード、data/raw/)から Raw Data タブを読み、"
+         "人間判定 = True の行だけを分析用の形に整える(原本が変わったときだけ)", "data/clean/&lt;作家&gt;.csv"],
+        ["1", "model/fit.py", "モデル①②を推定し、係数表・指数・季節効果・ドリフト・図を保存",
+         "model/model.pkl、tables/ の CSV、figures/(作家別は figures/artists/)"],
+        ["2", "analysis/event_study.py", "ギャラリー所属・美術館収蔵の前後で価格がどう動くかを検証(モデル本体には未使用)",
+         "event_study/"],
+        ["3", "validation/backtest.py", "過去時点までで推定し、その後の落札で答え合わせ(7 章)", "backtest/"],
+        ["4", "report/build_report.py", "この PDF を結果フォルダの CSV・図から作る", "report/Art_Pricing_モデル解説_&lt;日時&gt;.pdf"],
+        ["随時", "model/predict.py", "入力作品の TV 分布と投資指標を計算(コマンド入力)", "predictions/"],
+        ["随時", "proposal/make_proposal.py", "data/proposal_input/input.xlsx から顧客向け提案書を作る", "proposals/"],
+    ], [0.06, 0.24, 0.44, 0.26]))
     A(Spacer(1, 6))
-    A(P("モデルの中身は hedonic_3/h3.py に集約されている(読み込み・設計行列・ヘドニック推定・季節効果・Kalman・"
+    A(P("モデルの中身は code/model/h3.py に集約されている(読み込み・設計行列・ヘドニック推定・季節効果・Kalman・"
         "ドリフト縮小・TV 計算)。fit.py / predict.py / event_study.py はそれを呼び出して表と図を作る薄い層である。"
         "付録 A に関数ごとの対応表を載せた。"))
 
@@ -296,7 +355,7 @@ def build():
             rows.append([l, f"{r.beta:+.2f}", f"{r.multiplier:.2f}", f"{r.se:.2f}", f"{r.tau_between_artist:.2f}"])
     A(table(rows, [0.40, 0.15, 0.15, 0.15, 0.15], align_right=(1, 2, 3, 4)))
     A(Spacer(1, 6))
-    A(figure(os.path.join(OUT, "1_beta_common.png"),
+    A(figure(os.path.join(FIG, "1_beta_common.png"),
              "図 1 全作家共通の係数 β(青点と 95% 区間)と作家間のばらつき ±τ(灰色の帯)。帯が広い項目ほど作家ごとに効果が違う。",
              width=0.85))
     c = common
@@ -393,16 +452,17 @@ def build():
         mu, v = h3.forecast_index(m, a, 20)
         bands.append((np.exp(-1.645 * np.sqrt(v[-1])), np.exp(1.645 * np.sqrt(v[-1]))))
     bands = np.array(bands)
-    A(figure(os.path.join(OUT, "2_artist_index.png"),
+    A(figure(os.path.join(FIG, "2_artist_index.png"),
              "図 3 作家別の品質調整済み価格指数(現在 = 100、対数軸)。横軸は作家ごとに最初のデータの四半期から。"
-             "灰色の点は四半期ごとの推定値(季節効果を含む)、実線は季節調整済みの平滑値、破線と帯は 5 年予測の中央値と"
-             "90% 区間(季節効果込み)。"))
+             "灰色の点と細線は四半期ごとの推定値(季節効果を含む)で、予測部分の灰色の細線は季節効果込みの予測。"
+             "青の実線は季節調整済みの平滑値、青の破線と帯は季節調整済みの 5 年予測の中央値と 90% 区間。"))
     A(discussion([
         "2021〜22 年に天井を付けて調整中の作家が多い(ロッカク、松山、小松、塩田、invader、加藤。名和は 2019 年、"
         "Indiana は 2018 年がピーク)。長期で上がり続けているのは Hockney・Katz・草間、村上は 2000 年代から緩やかに下落、"
         "Warhol は 2008 年以降ほぼ横ばい。",
-        "破線が四半期ごとにギザギザなのは季節効果を足し戻しているため。破線の起点は予測起点の四半期"
-        f"({end_q}、季節効果 {pct(np.exp(s_end)-1)})の水準なので、季節調整済みの実線の終点より少し上(下)から始まる。",
+        "予測部分の灰色の細線が四半期ごとにギザギザなのは季節効果を足し戻しているため(TV の計算はこちらを使う)。"
+        f"起点は予測起点の四半期({end_q}、季節効果 {pct(np.exp(s_end)-1)})の水準なので、青の破線より少し上(下)から始まる。"
+        "90% の帯は季節調整済みの予測を中心に描いている。季節効果(±数 %)は帯の幅に比べて小さく、灰色の細線は帯の中に収まる。",
         "予測の起点は調整後の現在の水準なので、TV は『今の水準から縮小後のドリフトで伸びる』ことを前提にしている。"
         f"直近の下落の勢いはドリフト(直近 {h3.DRIFT_WINDOW_Y} 年の平均)に一部しか反映されない点に注意。",
         f"予測の帯(90%)は 5 年で、作家の中央値でおおむね {np.median(bands[:,0]):.1f}〜{np.median(bands[:,1]):.1f} 倍の幅"
@@ -415,7 +475,7 @@ def build():
     d = drift_tab.copy()
     top = d.sort_values("growth_raw_y", ascending=False).head(3)
     dist = d[(d.drift_shrunk_q - mk_q).abs() > 1.96 * d.drift_shrunk_se_q]
-    A(figure(os.path.join(OUT, "3_drift.png"),
+    A(figure(os.path.join(FIG, "3_drift.png"),
              "図 4 作家別ドリフト。灰色は作家単独の推定(95% 区間)、青は市場平均へ縮小した値(予測に使用)。", width=0.85))
     A(discussion([
         "急騰作家も縮小後は市場平均近くになる: " +
@@ -452,7 +512,7 @@ def build():
         f"{np.exp(se_[2]-s_end):.2f})。",
     ])))
     A(P(f"5.2 例: 草間彌生 Painting 100cm、Christie's 香港、1995 年制作", "h2"))
-    A(P("コマンド: python3 hedonic_3/predict.py --artist \"Yayoi Kusama\" --medium Painting --size-cm 100 "
+    A(P("コマンド: python3 code/model/predict.py --artist \"Yayoi Kusama\" --medium Painting --size-cm 100 "
         "--house \"Christie's\" --place \"Hong Kong\" --creation-year 1995 --horizon 5 --buy-price 500000", "cap"))
     rows = [["保有年数", "mean", "中央値", "5%", "95%", "割引後純 TV(mean)", "購入額を上回る確率", "平均 NPV", "IRR 中央値"]]
     for _, r in tb.iterrows():
@@ -499,9 +559,9 @@ def build():
         "出来事からの年数ごとの差を推定。",
         "<b>トレンド調整版</b>: 出来事の前の上昇トレンドを延長し、出来事の後にそこから段差・傾きの変化があるかを推定。",
     ])))
-    A(figure(os.path.join(OUT, "4_event_study.png"),
+    A(figure(os.path.join(ES, "4_event_study.png"),
              "図 6 単純比較。出来事の 1 年前を 0 とした、対照作家との価格指数の差(log)と 95% 区間。"))
-    A(figure(os.path.join(OUT, "5_event_study_detrended.png"), "図 7 トレンド調整版。出来事の前のトレンドを延長した線からの差。"))
+    A(figure(os.path.join(ES, "5_event_study_detrended.png"), "図 7 トレンド調整版。出来事の前のトレンドを延長した線からの差。"))
     names = {"gallery": "ギャラリー所属開始", "museum": "美術館収蔵", "museum_exKusama": "美術館収蔵(草間を除く)"}
     rows = [["イベント", "件数", "出来事前のトレンド", "段差(p 値)", "傾きの変化/年(p 値)"]]
     for k, r in es_sum.iterrows():
@@ -524,8 +584,11 @@ def build():
     ]))
     A(PageBreak())
 
-    # ===== 7. 限界 =====
-    A(P("7. 現在のモデルの限界と次の課題", "h1"))
+    # ===== 7. バックテスト =====
+    backtest_section(A)
+
+    # ===== 8. 限界 =====
+    A(P("8. 現在のモデルの限界と次の課題", "h1"))
     A(table([
         ["限界", "影響", "対応案"],
         ["作品固有のばらつき σ を作家ごとに 1 つで持っている(Print と Painting で共通)",
@@ -550,9 +613,9 @@ def build():
     L = line_of
     A(table([
         ["ファイル", "関数(行)", "何をしているか"],
-        ["ingest_sheets.py", "read_raw_local / normalize_raw / parse_creation_year",
+        ["ingest/ingest_sheets.py", "read_raw_local / normalize_raw / parse_creation_year",
          "Raw Data タブを読み、人間判定 = True に絞って整形、制作年を数値化"],
-        ["hedonic_3/h3.py", f"load_panel({L(h3.load_panel)})", "data_sheets/ を読み、落札のみ・件数不足作家の除外・欠損処理・カテゴリ集約"],
+        ["model/h3.py", f"load_panel({L(h3.load_panel)})", "data/clean/ を読み、落札のみ・件数不足作家の除外・欠損処理・カテゴリ集約"],
         ["", f"add_vintage_edition({L(h3.add_vintage_edition)})", "作品年齢とエディション数の変数を作る"],
         ["", f"Design({L(h3.Design)}) / _drop_collinear({L(h3.Design._drop_collinear)})", "設計行列の定義と、完全共線の列の自動除外"],
         ["", f"fit_hedonic({L(h3.fit_hedonic)})", "モデル①: 階層ヘドニックの推定(罰則付き WLS + EM)"],
@@ -561,11 +624,15 @@ def build():
         ["", f"fit_indices({L(h3.fit_indices)}) / shrink_drift({L(h3.shrink_drift)})", "モデル②: 季節・表示用・予測用トレンドとドリフトの縮小推定"],
         ["", f"fit_all({L(h3.fit_all)})", "①②をまとめて実行し、モデルを 1 つの辞書にまとめる"],
         ["", f"forecast_index({L(h3.forecast_index)}) / value_work({L(h3.value_work)})", "モデル③: 指数の予測(季節込み)と TV 分布・投資指標の計算"],
-        ["hedonic_3/fit.py", "tables / plot_beta / plot_index / plot_drift", "推定結果を CSV 5 本と図 3 枚に出力"],
-        ["hedonic_3/predict.py", "main / plot_tv", "コマンドラインの入力から TV 表と図を出力"],
-        ["hedonic_3/event_study.py", "build_stacks / estimate / estimate_detrended", "単純比較とトレンド調整版のイベントスタディ"],
-        ["report/build_report.py", "build", "この PDF を out/ の結果から作る"],
-        ["clean_data.py", "parse_date / num / PLACE_MAP", "ingest_sheets.py が使う共通の整形関数(旧 data/ の整形スクリプトも兼ねる)"],
+        ["model/calibrate.py", "buyer_premium / estimate_rho", "買い手手数料率と持続率 ρ をデータから推定"],
+        ["model/fit.py", "tables / plot_index / plot_index_artists", "推定結果を tables/ と figures/ に出力"],
+        ["model/predict.py", "main / plot_tv", "コマンドラインの入力から TV 表と図を出力"],
+        ["analysis/event_study.py", "build_stacks / estimate / estimate_detrended", "単純比較とトレンド調整版のイベントスタディ"],
+        ["validation/backtest.py", f"predict_lots({L(backtest.predict_lots)}) / artist_ranking({L(backtest.artist_ranking)}) / "
+         f"artist_findings({L(backtest.artist_findings)})", "過去時点までで推定して答え合わせ / 作家別の順位 / 7.3 の考察文の自動生成"],
+        ["report/build_report.py", "build", "この PDF を結果フォルダから作る"],
+        ["proposal/make_proposal.py", "evaluate / build_pdf", "input.xlsx から提案書(PDF・図・表)を作る"],
+        ["paths.py / run_all.py", "new_run / fingerprint / main", "フォルダ構成と日付付き結果フォルダの管理 / 一括実行"],
     ], [0.22, 0.38, 0.40]))
     A(P("付録 B. 主な設定値(h3.py 冒頭)", "h1"))
     A(table([
@@ -584,13 +651,13 @@ def build():
     A(P("付録 C. 実行手順", "h1"))
     A(table([
         ["手順", "コマンド"],
-        ["1. Excel を 1 つのフォルダに置く", "スプレッドシートから「ダウンロード &gt; Microsoft Excel」"],
-        ["2. 取り込み", "python3 ingest_sheets.py --local data_2026Q3"],
-        ["3. 推定(約 1.5〜2 分)", "python3 hedonic_3/fit.py"],
-        ["4. TV 予測", "python3 hedonic_3/predict.py --artist \"Yayoi Kusama\" --medium Painting --size-cm 100 "
+        ["1. Excel を置く", "スプレッドシートから「ダウンロード &gt; Microsoft Excel」し、data/raw/&lt;新しいフォルダ名&gt;/ に置く"
+         "(名前順で最後のフォルダが使われる。例: 2026Q4)"],
+        ["2. 一括実行(約 8 分)", "python3 code/run_all.py(取り込み・推定・検証・この PDF。変更が無ければ何もしない)"],
+        ["3. TV 予測", "python3 code/model/predict.py --artist \"Yayoi Kusama\" --medium Painting --size-cm 100 "
          "--house \"Christie's\" --place \"Hong Kong\" --creation-year 1995 --horizon 5 [--buy-price 500000]"],
-        ["(補) イベントスタディ", "python3 hedonic_3/event_study.py"],
-        ["(補) この PDF", "python3 report/build_report.py"],
+        ["4. 提案書", "data/proposal_input/input.xlsx に入力して python3 code/proposal/make_proposal.py"],
+        ["(補) 設定", "バックテスト: code/validation/backtest_config.json / モデル: code/model/h3.py 冒頭"],
     ], [0.30, 0.70]))
     A(P("付録 D. 前版(2026-10-20)からの変更点", "h1"))
     A(table([
@@ -600,11 +667,12 @@ def build():
          f"市場平均ドリフトは +2.5% → {pct(mk_y)}"],
         ["図 3(指数)の横軸", "全作家共通の横軸をやめ、作家ごとに最初のデータの四半期から予測の終わりまで表示", "見た目のみ"],
         ["seasonal.csv を追加", "fit.py が季節効果・標準誤差・倍率を出力", "—"],
-        ["このレポートの生成スクリプト", "report/build_report.py。表・数値は out/ から読む", "推定し直した後に再実行すれば数値が追従"],
+        ["このレポートの生成スクリプト", "code/report/build_report.py。表・数値は結果フォルダから読む", "推定し直した後に再実行すれば数値が追従"],
     ], [0.22, 0.46, 0.32]))
 
+    PDF = os.path.join(paths.out("report"), f"Art_Pricing_モデル解説_{run_name}.pdf")
     doc = SimpleDocTemplate(PDF, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
-                            topMargin=18 * mm, bottomMargin=16 * mm, title=TITLE, author="DCV")
+                            topMargin=18 * mm, bottomMargin=16 * mm, title=TITLE, author="Art_Pricing")
     doc.build(story, onFirstPage=on_page, onLaterPages=on_page)
     print(f"[out] {PDF}")
 

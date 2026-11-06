@@ -94,7 +94,7 @@ def estimate_rho(p):
 
 def calibrate(df, hed, verbose=True):
     need = {"HP", "Title", "Height", "Width", "Edition", "Medium"}
-    if not need <= set(df.columns):                 # 旧 CSV(data_clean)には無い -> 設定値を使う
+    if not need <= set(df.columns):                 # HP などの列が無い CSV -> 設定値を使う
         if verbose:
             print(f"[calib] 列が無いので推定しない(設定値を使う): {sorted(need - set(df.columns))}")
         return None

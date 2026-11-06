@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-Q3 形式の「Data Sheet」(Google スプレッドシート)を読み、分析用 CSV を data_sheets/ に書き出す
+Q3 形式の「Data Sheet」(Google スプレッドシート)を読み、分析用 CSV を data/clean/ に書き出す
 ==========================================================================================
-    python3 ingest_sheets.py                      # sheets_config.json の各シートを API で読む(非公開のまま)
-    python3 ingest_sheets.py --local data_2026Q3  # ローカルのフォルダから読む(API 不要)
+    python3 code/ingest/ingest_sheets.py                          # sheets_config.json の各シートを API で読む(非公開のまま)
+    python3 code/ingest/ingest_sheets.py --local data/raw/2026Q3  # ローカルのフォルダから読む(API 不要)
         フォルダには「ファイル > ダウンロード > Microsoft Excel (.xlsx)」したブック(Data Sheet タブを
         全部読む)か、タブ単位の CSV を置く。ブック内に作家が複数タブあればタブ名で作家を分ける。
 
-その後:  python3 hedonic_3/fit.py   (既定で data_sheets/ を読む)
+その後:  python3 code/run_all.py   (取り込みも含めて一括。data/raw/ の最新フォルダが変わっていれば自動で取り込む)
 
 認証(サービスアカウント):
   1. Google Cloud でプロジェクトを作り「Google Sheets API」を有効化
@@ -22,11 +22,45 @@ Q3 シートの列(2 行目が見出し):
 import os, re, glob, json, argparse
 import numpy as np, pandas as pd
 
-from clean_data import parse_date, num, PLACE_MAP
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import paths                                      # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "sheets_config.json")
-OUT_DIR = os.path.join(HERE, "data_sheets")
+OUT_DIR = paths.CLEAN
+
+# 都市名で入っている開催地を国(地域)名に寄せる
+PLACE_MAP = {
+    "要確認": "Unknown", "New York": "USA", "Los Angeles": "USA", "Chicago": "USA",
+    "London": "UK", "Paris": "France", "Tokyo": "Japan", "Seoul": "South Korea",
+    "Taipei": "Taiwan", "Milan": "Italy", "Cologne": "Germany", "Munich": "Germany",
+    "Berlin": "Germany", "Vienna": "Austria", "Zurich": "Switzerland", "Geneva": "Switzerland",
+    "Beijing": "China", "Shanghai": "China", "Amsterdam": "Netherlands", "Stockholm": "Sweden",
+    "Sydney": "Australia", "Melbourne": "Australia", "Singapore": "Singapore",
+}
+
+def parse_date(v):
+    """'2026/4/10' -> Y/M/D, '6/25/2026' -> M/D/Y(全ファイルで先頭>12 の例が無いことを確認済み)。"""
+    if pd.isna(v):
+        return pd.NaT
+    v = str(v).strip()
+    if m := re.fullmatch(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})", v):
+        y, mo, d = map(int, m.groups())
+    elif m := re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", v):
+        mo, d, y = map(int, m.groups())
+    else:
+        return pd.NaT
+    try:
+        return pd.Timestamp(year=y, month=mo, day=d)
+    except ValueError:
+        return pd.NaT
+
+
+def num(s):
+    return pd.to_numeric(s.astype(str).str.replace(",", "", regex=False).str.strip(),
+                         errors="coerce")
+
 WORKSHEET_PREFIX = "Data Sheet"          # タブ名が "Data Sheet ▶︎" 等でも前方一致で拾う
 
 Q3_COLS = {                              # Q3 列名 -> 分析用列名
@@ -258,7 +292,7 @@ def main():
             summ.append({"artist": artist, **st, "sold": int(sold.sum()),
                          "first": d["Auction_date"].min(), "last": d["Auction_date"].max()})
         print(pd.DataFrame(summ).to_string(index=False))
-        print(f"\n[out] {a.out}/ に {len(summ)} 作家  ->  python3 hedonic_3/fit.py")
+        print(f"\n[out] {a.out}/ に {len(summ)} 作家  ->  python3 code/run_all.py")
         return
 
     src = read_local(a.local, cfg.get("name_map", {})) if a.local else read_api(cfg)
@@ -271,7 +305,7 @@ def main():
                      "first": d["Auction_date"].min(), "last": d["Auction_date"].max(),
                      "buyer_premium_med": float((d.loc[sold, "RP"] / d.loc[sold, "HP"]).median() - 1)})
     print(pd.DataFrame(summ).round(3).to_string(index=False))
-    print(f"\n[out] {a.out}/ に {len(summ)} 作家  ->  python3 hedonic_3/fit.py")
+    print(f"\n[out] {a.out}/ に {len(summ)} 作家  ->  python3 code/run_all.py")
 
 
 if __name__ == "__main__":

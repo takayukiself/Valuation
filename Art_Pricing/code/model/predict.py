@@ -2,7 +2,7 @@
 """
 入力作品の TV(将来価格)分布を出す
 =================================
-    python3 hedonic_3/predict.py --artist "Yoshitomo Nara" --medium Painting --size-cm 100 \
+    python3 code/model/predict.py --artist "Yoshitomo Nara" --medium Painting --size-cm 100 \
         --house "Christie's" --place "Hong Kong" --horizon 5 [--buy-price 500000]
 
 Medium: Print / Painting / Work on Paper / Sculpture / Other / Cardboard
@@ -17,14 +17,17 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import h3
-from fit import C_SERIES, C_MUTED, C_GRID, C_TEXT2, OUT
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import paths                                      # noqa: E402
+import h3                                         # noqa: E402
+from fit import C_SERIES, C_MUTED, C_GRID, C_TEXT2   # noqa: E402
 
 
-def load_model(path=os.path.join(OUT, "model.pkl")):
+def load_model(path=None):
+    """結果フォルダ(既定は results/ の最新)の model.pkl を読む。"""
+    path = path or paths.model_path()
     if not os.path.exists(path):
-        raise SystemExit("out/model.pkl が無い。先に python3 hedonic_3/fit.py を実行。")
+        raise SystemExit(f"{path} が無い。先に python3 code/run_all.py を実行。")
     with open(path, "rb") as f:
         return pickle.load(f)
 
@@ -88,13 +91,13 @@ def main():
     fmt["P_beat_cost"] = lambda v: f"{v:.0%}" if pd.notna(v) else ""
     print(t.to_string(index=False, formatters=fmt))
 
-    os.makedirs(os.path.join(OUT, "predictions"), exist_ok=True)
+    P = paths.out("predictions")
     tag = f"{a.artist}_{u['medium']}_{a.size_cm:.0f}cm".replace(" ", "_")
-    res["table"].to_csv(os.path.join(OUT, "predictions", f"{tag}.csv"), index=False)
+    res["table"].to_csv(os.path.join(P, f"{tag}.csv"), index=False)
     title = (f"{a.artist} / {u['medium']} {a.size_cm:.0f}cm / {u['house']} {u['place']}  "
              f"TV 分布(USD)")
-    plot_tv(res, title, os.path.join(OUT, "predictions", f"{tag}.png"))
-    print(f"\n[out] {OUT}/predictions/{tag}.csv / .png")
+    plot_tv(res, title, os.path.join(P, f"{tag}.png"))
+    print(f"\n[out] {P}/{tag}.csv / .png")
 
 
 if __name__ == "__main__":

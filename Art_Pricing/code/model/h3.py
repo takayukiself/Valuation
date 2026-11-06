@@ -35,13 +35,14 @@ import scipy.sparse as sp
 from scipy import stats, optimize
 
 import calibrate                                   # 同じフォルダ: 売却コスト・持続率 rho の推定
+import paths                                       # code/paths.py: フォルダ構成
 
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # ---------------- config ----------------
-DATA_DIR = os.path.join(HERE, "..", "data_sheets")   # ingest_sheets.py の出力。旧 CSV は data_clean
-FX_PATH  = os.path.join(HERE, "fx_rates.csv")
+DATA_DIR = paths.CLEAN                             # data/clean/(ingest_sheets.py の出力)
+FX_PATH  = os.path.join(paths.REF, "fx_rates.csv")
 FX_CONST = {"USD": 1.0, "CAD": 0.73, "MXN": 0.055, "SEK": 0.095, "PHP": 0.018, "NZD": 0.60,
             "MYR": 0.22, "ZAR": 0.055, "PLN": 0.25, "INR": 0.012, "DKK": 0.145}  # 表に無い通貨
 

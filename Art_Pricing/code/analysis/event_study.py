@@ -2,12 +2,12 @@
 """
 イベントスタディ: ギャラリー所属開始・美術館収蔵の前後で、品質調整済み価格指数がどう動くか
 =========================================================================================
-    python3 hedonic_3/fit.py            # 先に指数(作家×四半期の alpha)を推定
-    python3 hedonic_3/event_study.py
+    python3 code/run_all.py                  # 通常はこちら(推定の後に実行される)
+    python3 code/analysis/event_study.py     # 単独: results/ の最新フォルダのモデルを使う
 
 入力:
-  out/model.pkl              … 作家×四半期の品質調整済み指数 alpha とその推定分散
-  ../artist_institutions.csv … 作家×(ギャラリー/美術館)×開始年(Museum Gallery Info の一覧に載る先のみ)
+  results/<日時>/model/model.pkl          … 作家×四半期の品質調整済み指数 alpha とその推定分散
+  data/reference/artist_institutions.csv … 作家×(ギャラリー/美術館)×開始年(Museum Gallery Info の一覧に載る先のみ)
 
 方法: stacked event study
   1. alpha を作家×年に集約(精度加重平均)= 年次の品質調整済み指数 y_{a,t}
@@ -28,11 +28,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import h3
-from fit import OUT, C_SERIES, C_MUTED, C_GRID, C_TEXT2
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import paths                                      # noqa: E402
+import h3                                         # noqa: E402
+from fit import C_SERIES, C_MUTED, C_GRID, C_TEXT2   # noqa: E402
 
-EVENTS_CSV = os.path.join(h3.HERE, "..", "artist_institutions.csv")
+EVENTS_CSV = os.path.join(paths.REF, "artist_institutions.csv")
 PRE, POST = 4, 5              # 窓(年)
 MIN_LOTS_YEAR = 3             # 年次指数に使う最小落札数(作家×年)
 
@@ -231,8 +232,9 @@ def plot(results, path):
 
 
 def main():
-    with open(os.path.join(OUT, "model.pkl"), "rb") as f:
+    with open(paths.model_path(), "rb") as f:
         model = pickle.load(f)
+    OUT = paths.out("event_study")
     panel = annual_index(model).merge(lots_per_year(), on=["artist", "year"], how="left")
     panel = panel[panel["n"].fillna(0) >= MIN_LOTS_YEAR]
     events = pd.read_csv(EVENTS_CSV)

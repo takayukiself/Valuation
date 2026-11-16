@@ -17,7 +17,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "common", "code"))
 import paths                                      # noqa: E402
 import h3                                         # noqa: E402
 from fit import C_SERIES, C_MUTED, C_GRID, C_TEXT2   # noqa: E402
@@ -27,7 +27,7 @@ def load_model(path=None):
     """結果フォルダ(既定は results/ の最新)の model.pkl を読む。"""
     path = path or paths.model_path()
     if not os.path.exists(path):
-        raise SystemExit(f"{path} が無い。先に python3 code/run_all.py を実行。")
+        raise SystemExit(f"{path} が無い。先に python3 run_all.py を実行。")
     with open(path, "rb") as f:
         return pickle.load(f)
 

@@ -2,7 +2,7 @@
 """
 イベントスタディ: ギャラリー所属開始・美術館収蔵の前後で、品質調整済み価格指数がどう動くか
 =========================================================================================
-    python3 code/run_all.py                  # 通常はこちら(推定の後に実行される)
+    python3 run_all.py                  # 通常はこちら(推定の後に実行される)
     python3 code/analysis/event_study.py     # 単独: results/ の最新フォルダのモデルを使う
 
 入力:
@@ -28,7 +28,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "common", "code"))
 import paths                                      # noqa: E402
 import h3                                         # noqa: E402
 from fit import C_SERIES, C_MUTED, C_GRID, C_TEXT2   # noqa: E402

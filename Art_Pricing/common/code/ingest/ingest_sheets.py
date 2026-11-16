@@ -7,7 +7,7 @@ Q3 形式の「Data Sheet」(Google スプレッドシート)を読み、分析�
         フォルダには「ファイル > ダウンロード > Microsoft Excel (.xlsx)」したブック(Data Sheet タブを
         全部読む)か、タブ単位の CSV を置く。ブック内に作家が複数タブあればタブ名で作家を分ける。
 
-その後:  python3 code/run_all.py   (取り込みも含めて一括。data/raw/ の最新フォルダが変わっていれば自動で取り込む)
+その後:  python3 run_all.py   (取り込みも含めて一括。data/raw/ の最新フォルダが変わっていれば自動で取り込む)
 
 認証(サービスアカウント):
   1. Google Cloud でプロジェクトを作り「Google Sheets API」を有効化
@@ -23,7 +23,7 @@ import os, re, glob, json, argparse
 import numpy as np, pandas as pd
 
 import sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths                                      # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -292,7 +292,7 @@ def main():
             summ.append({"artist": artist, **st, "sold": int(sold.sum()),
                          "first": d["Auction_date"].min(), "last": d["Auction_date"].max()})
         print(pd.DataFrame(summ).to_string(index=False))
-        print(f"\n[out] {a.out}/ に {len(summ)} 作家  ->  python3 code/run_all.py")
+        print(f"\n[out] {a.out}/ に {len(summ)} 作家  ->  python3 run_all.py")
         return
 
     src = read_local(a.local, cfg.get("name_map", {})) if a.local else read_api(cfg)
@@ -305,7 +305,7 @@ def main():
                      "first": d["Auction_date"].min(), "last": d["Auction_date"].max(),
                      "buyer_premium_med": float((d.loc[sold, "RP"] / d.loc[sold, "HP"]).median() - 1)})
     print(pd.DataFrame(summ).round(3).to_string(index=False))
-    print(f"\n[out] {a.out}/ に {len(summ)} 作家  ->  python3 code/run_all.py")
+    print(f"\n[out] {a.out}/ に {len(summ)} 作家  ->  python3 run_all.py")
 
 
 if __name__ == "__main__":

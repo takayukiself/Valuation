@@ -2,9 +2,9 @@
 """
 バックテスト: 過去の時点までのデータで推定し、その後のオークション落札をどれだけ当てられたか
 ==========================================================================================
-    python3 code/run_all.py                                  # 通常はこちら(推定の後に実行される)
+    cd Art_Pricing && python3 run_all.py                     # 通常はこちら(推定の後に実行される)
     python3 code/validation/backtest.py                      # 単独: results/ の最新フォルダに出力
-    python3 code/validation/backtest.py --config 別の設定.json  # 設定の既定は code/validation/backtest_config.json
+    python3 code/validation/backtest.py --config 別の設定.json  # 設定の既定は Art_Pricing/input/backtest_config.json
 
 設定(backtest_config.json):
     origins        予測起点(四半期)。各起点の末日までのデータだけでモデルを推定する
@@ -45,12 +45,12 @@ from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph, Table, TableStyle
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "common", "code"))
 import paths                                     # noqa: E402
 import h3, calibrate                             # noqa: E402
 from fit import C_SERIES, C_MUTED, C_GRID, C_TEXT2   # noqa: E402  (rcParams もここで設定される)
 
-CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backtest_config.json")
+CONFIG = os.path.join(paths.INPUT, "backtest_config.json")       # Art_Pricing/input/(全手法で共通の答え合わせの条件)
 Z50, Z90 = stats.norm.ppf(0.75), stats.norm.ppf(0.95)
 C_ALT, C_ALT2, C_OK, C_NG = "#c98a1b", "#7a5bbf", "#1f8a5b", "#c0443a"
 
@@ -456,7 +456,7 @@ def build_pdf(cfg, tot, met_h, verdicts, idx, rep, lots, fig_path, path):
 
     c.setStrokeColor(RULE); c.setLineWidth(0.4); c.line(M, 10 * mm, W - M, 10 * mm)
     c.setFont(FONT, 6.5); c.setFillColor(MUTED)
-    c.drawString(M, 6.5 * mm, "設定: code/validation/backtest_config.json / 明細: 同じフォルダの *.csv / 再実行: python3 code/run_all.py")
+    c.drawString(M, 6.5 * mm, "設定: input/backtest_config.json / 明細: 同じフォルダの *.csv / 再実行: Art_Pricing で python3 run_all.py")
     c.showPage(); c.save()
     return y
 

@@ -3,7 +3,7 @@
 上昇トレンドの作品群のスクリーニング: 作家ごとに「種別 × サイズ帯 × 制作年代」の作品群を総当たりし、予測の伸びで順位を付ける
 ==========================================================================================================================
     python3 code/analysis/screening.py --init   # input/作品群スクリーニング_入力.xlsx を作る(既にあれば作らない)
-    python3 code/run_all.py                     # 通常はこちら(解説 PDF の 10 章)
+    python3 run_all.py                     # 通常はこちら(解説 PDF の 10 章)
     python3 code/analysis/screening.py          # 単独: results/ の最新フォルダに出力
 
 作品群: 同じ作家で、種別 × サイズ帯(SIZE_BANDS)× 制作年代(10 年ごと)が同じ落札の集まり。
@@ -26,7 +26,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "common", "code"))
 import paths                                      # noqa: E402
 import h3                                         # noqa: E402
 import fit                                        # noqa: E402  (フォント・色の設定)

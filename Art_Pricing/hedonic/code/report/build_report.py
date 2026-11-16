@@ -2,8 +2,8 @@
 """
 Art_Pricing のモデル解説 PDF を作る(hedonic_3 モデル)
 =================================
-    python3 code/run_all.py                # 通常はこちら(推定・検証の後にこの PDF まで作る)
-    python3 code/report/build_report.py    # 単独: results/ の最新フォルダの結果から作り直す
+    python3 run_all.py                # 通常はこちら(推定・検証の後にこの PDF まで作る)
+    python3 hedonic/code/report/build_report.py    # 単独: hedonic/results/ の最新フォルダの結果から作り直す
     -> results/<日時>/report/Art_Pricing_モデル解説_<日時>.pdf
 
 社員向けの構成: 第 1 部 全体像(数式なし) / 第 2 部 結果の見方 / 第 3 部 どこまで信用できるか / 付録(数式・データ・コード・設定)。
@@ -25,7 +25,7 @@ from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image,
                                 PageBreak, KeepTogether)
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "common", "code"))
 import paths                                    # noqa: E402
 import h3, fit, predict, event_study, backtest  # noqa: E402
 
@@ -774,11 +774,23 @@ def build():
     A(P(f"作品ごとのばらつき = 同じ作家・同じ時期・同じ条件でも価格がどれだけ違うか。版画が多い作家ほど大きく、将来の価格の幅に直結する({CH['tv']} 章)。", "cap"))
 
     A(P("付録 C. 処理の流れとファイル", "h1"))
-    A(P(f"python3 code/run_all.py 1 本で、取り込みからこの PDF までを順に実行し、結果を results/&lt;日時&gt;/ にまとめる。"
+    A(P(f"Art_Pricing で python3 run_all.py 1 本で、取り込みからこの PDF までを順に実行し、結果を hedonic/results/&lt;日時&gt;/ にまとめる"
+        f"(続けてほかの手法と手法の比較も実行し、最新の PDF を Art_Pricing/reports/ に集める)。"
         f"コード・データ・入力シートが前回から変わったときだけ新しいフォルダを作る。この PDF は {run_name} から作った。"))
     A(table([
-        ["段", "スクリプト(code/ 以下)", "やること", "出力(結果フォルダ内)"],
-        ["0", "ingest/ingest_sheets.py・extract_galleries.py", "原本 Excel(data/raw/)の取り込み、ギャラリーの所属の取り出し(原本が変わったときだけ)",
+        ["フォルダ(Art_Pricing/ の中)", "中身"],
+        ["run_all.py", "一括実行。ふだんはこれだけ"],
+        ["input/", "入力シートと設定(類似作品・スクリーニング・作品の予測・バックテストの条件)。全手法で共通"],
+        ["data/", "原本(raw/)・取り込んだ作家別 CSV(clean/)・為替やギャラリーの一覧(reference/)。全手法で共通"],
+        ["reports/", "最新の PDF(この解説・バックテスト・手法の比較・作品の予測など)。実行のたびに上書き"],
+        ["common/code/", "共通のコード(フォルダ管理 paths.py・実行 run_method.py・取り込み ingest/・手法の比較・作品の予測)"],
+        ["common/results/", "手法の比較・作品の予測の日付付き結果"],
+        ["hedonic/ ・ hedonic_est/ ・ gradient_boosting/", "手法ごとの code/ と日付付きの results/"],
+    ], [0.34, 0.66]))
+    A(Spacer(1, 6))
+    A(table([
+        ["段", "スクリプト(hedonic/code/ 以下)", "やること", "出力(結果フォルダ内)"],
+        ["0", "common/code/ingest/ingest_sheets.py・extract_galleries.py", "原本 Excel(data/raw/)の取り込み、ギャラリーの所属の取り出し(原本が変わったときだけ)",
          "data/clean/、data/reference/"],
         ["1", "model/fit.py(h3.py・calibrate.py)", "モデルの推定、係数・指数・季節効果・伸びの表と図", "model/、tables/、figures/"],
         ["2", "analysis/event_study.py", "所属・収蔵の前後の価格の動き", "event_study/"],
@@ -802,12 +814,12 @@ def build():
         ["analysis/comparables.py", "pick / smooth_and_forecast", f"{CH['cmp']} 章・A.4"],
         ["analysis/screening.py", "score_groups / major_groups", f"{CH['scr']} 章"],
         ["analysis/gallery_tier.py", "build_panel / estimate", f"{CH['gal']} 章"],
-        ["paths.py / run_all.py", "new_run / fingerprint", "日付付き結果フォルダの管理と一括実行"],
+        ["common/code/paths.py / run_method.py", "new_run / fingerprint", "日付付き結果フォルダの管理と一括実行"],
     ], [0.24, 0.40, 0.36]))
 
     A(P("付録 D. 設定と実行手順", "h1"))
     A(table([
-        ["設定(code/model/h3.py 冒頭)", "値", "意味"],
+        ["設定(hedonic/code/model/h3.py 冒頭)", "値", "意味"],
         ["MIN_LOTS", f"{h3.MIN_LOTS}", "落札がこれ未満の作家はモデルから外す"],
         ["DRIFT_WINDOW_Y", f"{h3.DRIFT_WINDOW_Y}", "伸びを推定する直近年数(結果への影響が大きい)"],
         ["BASE", " / ".join(h3.BASE.values()), "倍率の基準"],
@@ -819,12 +831,14 @@ def build():
     A(Spacer(1, 6))
     A(table([
         ["手順", "やり方"],
-        ["1. 原本を置く", "スプレッドシートから「ダウンロード &gt; Microsoft Excel」し、data/raw/&lt;新しいフォルダ名&gt;/ に置く(名前順で最後のフォルダを使う)"],
+        ["0. 場所", "コマンドは Art_Pricing で実行する(cd ~/Valuation/Art_Pricing)"],
+        ["1. 原本を置く", "スプレッドシートから「ダウンロード &gt; Microsoft Excel」し、Art_Pricing/data/raw/&lt;新しいフォルダ名&gt;/ に置く(名前順で最後のフォルダを使う)"],
         ["2. 入力シート", "input/類似作品_入力.xlsx(見たい作品)、input/作品群スクリーニング_入力.xlsx(対象作家と条件)"],
-        ["3. 一括実行(約 7 分)", "python3 code/run_all.py(変更が無ければ何もしない。やり直すなら --force)"],
-        ["(随時) 1 作品の将来価格", "python3 code/model/predict.py --artist \"Yayoi Kusama\" --medium Painting --size-cm 100 --house \"Christie's\" "
+        ["3. 一括実行(約 15 分)", "python3 run_all.py(変更があった手法だけ実行。やり直すなら --force、手法だけなら python3 run_all.py hedonic)"],
+        ["4. 読む", "reports/ に最新の PDF が集まる"],
+        ["(随時) 1 作品の将来価格", "input/作品の予測_入力.xlsx に入れて run_all.py(4 手法を並べた reports/作品の予測.pdf)。ヘドニックだけなら python3 hedonic/code/model/predict.py --artist \"Yayoi Kusama\" --medium Painting --size-cm 100 --house \"Christie's\" "
          "--place \"Hong Kong\" --creation-year 1995 --horizon 5"],
-        ["(設定)", "バックテスト: code/validation/backtest_config.json"],
+        ["(設定)", "バックテスト: input/backtest_config.json"],
     ], [0.26, 0.74]))
 
     tiers_p = os.path.join(paths.REF, "gallery_tiers.csv")

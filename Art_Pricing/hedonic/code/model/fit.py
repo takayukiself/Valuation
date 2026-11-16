@@ -2,7 +2,7 @@
 """
 モデルを推定し、結果フォルダ results/<日時>/ に保存する
 ======================================================
-    python3 code/run_all.py          # 通常はこちら(推定から解説 PDF まで一括)
+    python3 run_all.py          # 通常はこちら(推定から解説 PDF まで一括)
     python3 code/model/fit.py        # 推定だけ。単独で実行すると新しい結果フォルダを作る
 
 model/model.pkl                 : 予測・提案書・レポートが読む推定済みモデル
@@ -23,7 +23,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "common", "code"))
 import paths                                      # noqa: E402
 import h3                                         # noqa: E402
 

@@ -50,7 +50,7 @@ from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph, Table, TableStyle
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "common", "code"))
 import paths                                     # noqa: E402
 import h3                                        # noqa: E402
 
@@ -239,7 +239,7 @@ def read_input(model, path=INPUT):
 def load_model(path=None):
     path = path or paths.model_path()
     if not os.path.exists(path):
-        raise SystemExit(f"{path} が無い。先に python3 code/run_all.py を実行。")
+        raise SystemExit(f"{path} が無い。先に python3 run_all.py を実行。")
     with open(path, "rb") as f:
         return pickle.load(f)
 

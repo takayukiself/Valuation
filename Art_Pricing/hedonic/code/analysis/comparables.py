@@ -3,7 +3,7 @@
 類似作品のトレンド: 入力した作品(作家・種別・サイズ・制作年)に近い作品の売買履歴だけで平滑線と予測線を引く
 =====================================================================================================
     python3 code/analysis/comparables.py --init   # input/類似作品_入力.xlsx を作る(既にあれば作らない)
-    python3 code/run_all.py                       # 通常はこちら(入力シートの各行について図を作り、解説 PDF に載せる)
+    python3 run_all.py                       # 通常はこちら(入力シートの各行について図を作り、解説 PDF に載せる)
     python3 code/analysis/comparables.py          # 単独: results/ の最新フォルダに出力
 
 入力シート(すべてプルダウン): 作家・種別・サイズ(cm, 最大辺)・制作年。「設定」シートで近さの幅を変えられる。
@@ -26,7 +26,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "common", "code"))
 import paths                                      # noqa: E402
 import h3                                         # noqa: E402
 import fit                                        # noqa: E402  (フォント・色の設定)

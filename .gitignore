@@ -13,9 +13,11 @@ Art_Pricing/data/reference/*
 !Art_Pricing/data/reference/fx_rates.csv
 
 # 結果(推定結果・図・解説 PDF・提案書。コードとデータから作り直せる)
-Art_Pricing/results/
+Art_Pricing/*/results/
+Art_Pricing/reports/
 *.pkl
 
-# 入力シート
-Art_Pricing/input/
+# 入力シート(バックテストの設定はコードと一緒に管理する)
+Art_Pricing/input/*
+!Art_Pricing/input/backtest_config.json
 !Art_Pricing/data/reference/artist_birth_years.csv

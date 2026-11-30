@@ -1,14 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-hedonic_est: hedonic のモデル(code/model/h3.py を共有)に、オークションハウスのエスティメートを説明変数として足す
-=========================================================================================================
-足す列:
-    log_est      log(エスティメートの中点(下限と上限の幾何平均, USD, ハンマー価格))
-    est_missing  エスティメートが無い落札 = 1(log_est は 0 で埋める)
-エスティメートは出品前に分かる専門家の評価で、作品の出来・状態・来歴の情報を含む。そのため
-「出品中・出品予定の作品の評価(自社の仕入れ判断)」に使う手法で、在庫の評価や長期の予測には使えない
-(エスティメート自体がその時点の相場を反映するので、価格指数 alpha は「エスティメートに対する上振れ」の意味に変わる)。
-このモジュールを import すると h3 の読み込みと設計行列が差し替わる(fit.py・backtest.py はそのまま使う)。
+hedonic_est: hedonic(h3.py)にエスティメートの列を足す
+    log_est      log(エスティメート中点 = 下限と上限の幾何平均, USD, ハンマー)
+    est_missing  エスティメートなし = 1(log_est は 0)
+出品前の専門家評価(出来・状態・来歴を含む)なので出品中・出品予定の作品の評価用。在庫評価・長期予測には不可
+(エスティメート自体が当時の相場を含むので alpha はエスティメートに対する上振れの意味になる)。
+import すると h3 の読み込みと設計行列が差し替わる(fit.py・backtest.py はそのまま)。
 """
 import os, sys
 import numpy as np
@@ -23,7 +20,7 @@ _OrigDesign = h3.Design
 
 
 def add_vintage_edition(d):
-    """制作年・エディションに加えてエスティメートの列を作る(load_panel と予測入力の両方から呼ばれる)。"""
+    """制作年・エディション + エスティメートの列(load_panel と予測入力の両方から)。"""
     d = _orig_vintage(d)
     lo = d["Est_low"].astype(float) if "Est_low" in d else np.nan
     hi = d["Est_high"].astype(float) if "Est_high" in d else np.nan

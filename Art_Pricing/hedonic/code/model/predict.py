@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 入力作品の TV(将来価格)分布を出す
-=================================
-    python3 code/model/predict.py --artist "Yoshitomo Nara" --medium Painting --size-cm 100 \
+    python3 hedonic/code/model/predict.py --artist "Yoshitomo Nara" --medium Painting --size-cm 100 \
         --house "Christie's" --place "Hong Kong" --horizon 5 [--buy-price 500000]
 
 Medium: Print / Painting / Work on Paper / Sculpture / Other / Cardboard

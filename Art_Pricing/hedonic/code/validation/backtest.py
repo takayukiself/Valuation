@@ -1,32 +1,28 @@
 # -*- coding: utf-8 -*-
 """
-バックテスト: 過去の時点までのデータで推定し、その後のオークション落札をどれだけ当てられたか
-==========================================================================================
-    cd Art_Pricing && python3 run_all.py                     # 通常はこちら(推定の後に実行される)
-    python3 code/validation/backtest.py                      # 単独: results/ の最新フォルダに出力
-    python3 code/validation/backtest.py --config 別の設定.json  # 設定の既定は Art_Pricing/input/backtest_config.json
+バックテスト: 過去の時点までのデータで推定し、その後の落札で答え合わせ
+    python3 hedonic/code/validation/backtest.py [--config 別の設定.json]   # 既定 input/backtest_config.json
 
-設定(backtest_config.json):
-    origins        予測起点(四半期)。各起点の末日までのデータだけでモデルを推定する
-    horizon_years  何年先まで答え合わせするか
-    min_lots       起点時点で落札がこれ未満の作家は対象外
-    artists        "all" または作家名のリスト
-    criteria       合格の目安(90% / 50% 範囲の的中率の許容幅、偏りの許容幅)
-    repeat_sales   リピートセール検証の手数料と、起点の何年前までの購入を使うか
+backtest_config.json:
+    origins        予測起点(四半期)。起点の末日までのデータで推定
+    horizon_years  何年先まで
+    min_lots       起点時点の落札がこれ未満の作家は除外
+    artists        "all" か作家名のリスト
+    criteria       合格の目安(50% / 90% 的中率・偏りの許容幅)
+    repeat_sales   リピートセールの手数料と、起点の何年前までの購入を使うか
 
-検証:
-    ① 個別作品: 起点の後に売れた各作品を属性から予測し、実際の log 価格と比べる(偏り・誤差)
-    ② 範囲の的中率: 実際の価格が予測の 50% / 90% 範囲に入った割合
-    ③ 年数別: ①② を 1〜horizon 年で分ける
-    ④ 作家の指数: 予測した年率の伸び vs 現在のモデル(全データ)の平滑値で見た実際の伸び
-    ⑤ リピートセール: 起点前の購入価格で条件付けて売却価格を予測し、元本確保確率の当たり具合を見る
-    ⑥ 素朴な予測との比較: 「成長なし」(起点の水準のまま)と「作家の直近 2 年の中央値」(属性を見ない)
+① 個別作品: 起点後の落札を属性から予測し log 価格と比較(偏り・誤差)
+② 50% / 90% 範囲の的中率
+③ ①② を 1〜horizon 年で
+④ 作家の指数: 予測した年率 vs 全データのモデルの平滑値での実際の伸び
+⑤ リピートセール: 起点前の購入価格で条件付けて売却価格を予測、元本確保確率の当たり
+⑥ 素朴な予測: 成長なし(起点の水準)、作家の直近 2 年の中央値(属性なし)
 
-出力: results/<日時>/backtest/
-    lots.csv / metrics.csv / index.csv / repeat.csv   明細と集計
-    artists.csv                                        作家別の的中率とデータ数・年数の順位(解説 PDF の 7 章)
-    backtest.png                                       図(4 枚組)
-    backtest_report.pdf                                A4 1 枚のまとめ
+出力: backtest/
+    lots.csv / metrics.csv / index.csv / repeat.csv
+    artists.csv        作家別の的中率とデータ数・年数の順位(解説 PDF 7 章)
+    backtest.png
+    backtest_report.pdf
 """
 import os, sys, json, pickle, argparse, datetime
 import numpy as np, pandas as pd
@@ -50,7 +46,7 @@ import paths                                     # noqa: E402
 import h3, calibrate                             # noqa: E402
 from fit import C_SERIES, C_MUTED, C_GRID, C_TEXT2   # noqa: E402  (rcParams もここで設定される)
 
-CONFIG = os.path.join(paths.INPUT, "backtest_config.json")       # Art_Pricing/input/(全手法で共通の答え合わせの条件)
+CONFIG = os.path.join(paths.INPUT, "backtest_config.json")       # 全手法共通
 Z50, Z90 = stats.norm.ppf(0.75), stats.norm.ppf(0.95)
 C_ALT, C_ALT2, C_OK, C_NG = "#c98a1b", "#7a5bbf", "#1f8a5b", "#c0443a"
 
@@ -178,7 +174,7 @@ def judge(tot, crit):
     ]
 
 
-# ---------------- 作家別(ランキングと考察。report/build_report.py も使う) ----------------
+# ---------------- 作家別(build_report.py も使う) ----------------
 COV_TARGET = 0.90      # 的中率の順位は「90% 範囲の的中率が 90% にどれだけ近いか」
 SHOCK = 0.30           # 起点ごとの偏りがこれを超えたら「相場の急変を外した」とみなす
 SMALL_N = 200          # 答え合わせがこれ未満なら的中率は偶然の可能性が大きい
@@ -229,7 +225,7 @@ def _cause(r, s_med):
 
 
 def artist_findings(t, crit, min_lots):
-    """作家別ランキングから考察の文章を作る(数値・作家名はすべて t から決まる)。"""
+    """作家別ランキングから考察文を作る(数値・作家名は t から)。"""
     v = t[t["cov90"].notna()].copy()
     if len(v) < 3:
         return ["作家別の比較には検証できた作家が少なすぎる。"]
@@ -433,7 +429,7 @@ def build_pdf(cfg, tot, met_h, verdicts, idx, rep, lots, fig_path, path):
                  f"{tot.cov50:.0%}", f"{tot.cov90:.0%}", f"{tot.mae_flat:.2f}", f"{tot.mae_naive:.2f}", f"{tot.r2:.2f}"])
     y = draw(c, table(rows, [CW / 10] * 10, size=7.2), M, y, CW) - 3 * mm
 
-    # 考察(数値から自動で書く)
+    # 考察(自動)
     ix = pd.DataFrame(idx)
     notes = []
     if len(ix):

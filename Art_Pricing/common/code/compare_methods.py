@@ -1,18 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-手法の比較: hedonic / hedonic_est / gradient_boosting の最新のバックテスト結果を、同じ答え合わせの作品で並べる
-==========================================================================================================
-    Art_Pricing/run_all.py で全手法の後に実行される(結果は common/results/<日時>/comparison/)。
-    単独: python3 common/code/compare_methods.py(common/results/ の最新フォルダに出力)
+手法の比較(hedonic / hedonic_est / gradient_boosting の最新バックテストを共通の作品で比較)
+    python3 common/code/compare_methods.py   -> common/results/<日時>/comparison/
 
-読むもの(各手法の results/ の最新フォルダ):
-    hedonic/.../backtest/lots.csv        予測の中心 m と sd s(正規分布)から 50%・90% 範囲を作る
-    hedonic_est/.../backtest/lots.csv    同上(エスティメート込み)
-    hedonic_est/.../backtest/lots_noest.csv   エスティメート込みで学習し、予測する作品にはエスティメートを与えない
-    gradient_boosting/.../backtest/lots_gb.csv・lots_gb_est.csv・lots_gb_est_noest.csv   分位点 q05〜q95 を直接持つ
-比べる指標: 誤差(log の平均絶対誤差)、偏り、50%・90% 範囲の的中率、90% 範囲の幅、学習外の R²。
-    全手法に共通する作品(起点・作家・日付・価格が一致)だけで比べる。
-注意: エスティメートを使う手法は、出品前に分かる情報を使った予測(出品中の作品の評価)。在庫の評価や長期の予測には使えない。
+入力(各手法の results/ 最新):
+    hedonic/.../backtest/lots.csv              m, s(正規)から 50%・90% 範囲
+    hedonic_est/.../backtest/lots.csv          同上(エスティメート込み)
+    hedonic_est/.../backtest/lots_noest.csv    エスティメート込みで学習、予測時はエスティメート欠損
+    gradient_boosting/.../backtest/lots_gb*.csv   q05〜q95
+指標: log MAE、偏り、50%・90% 的中率、90% 幅、学習外 R²。
+    起点・作家・日付・価格が一致する作品のみ。
+エスティメートありの手法は出品中の作品向け。在庫評価・長期予測には不可。
 """
 import os, sys
 import numpy as np, pandas as pd
@@ -25,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths                                       # noqa: E402
 import fit                                         # noqa: E402  (フォント・色)
 
-METHODS = [  # (名前, 手法フォルダ, ファイル, 説明, 予測する作品にエスティメートを与えるか)
+METHODS = [  # (名前, 手法フォルダ, ファイル, 説明, 予測時にエスティメートを与えるか)
     ("ヘドニック", "hedonic", "lots.csv", "今のモデル(属性 + 作家ごとの相場の流れ)", False),
     ("ヘドニック + エスティメート", "hedonic_est", "lots.csv", "上にエスティメートを説明変数として追加", True),
     ("ヘドニック + エスティメート(予測時は無し)", "hedonic_est", "lots_noest.csv",
@@ -44,7 +42,7 @@ def load(folder, file):
     if not p or not os.path.exists(p):
         return None, run
     d = pd.read_csv(p)
-    if "q05" not in d:                               # 正規分布の m, s から分位点を作る
+    if "q05" not in d:                               # m, s -> 分位点
         for q in [0.05, 0.25, 0.75, 0.95]:
             d[f"q{int(q * 100):02d}"] = d["m"] + stats.norm.ppf(q) * d["s"]
     d["key"] = d["origin"].astype(str) + "|" + d["artist"] + "|" + d["date"].astype(str) + "|" + d["y"].round(6).astype(str)
@@ -78,7 +76,7 @@ def plot(res, by_h, path):
     axes[2].set_title("③ 何年後の予測か別の誤差", loc="left", fontsize=10); axes[2].set_xlabel("年後")
     axes[2].grid(color=fit.C_GRID)
     h, l = axes[2].get_legend_handles_labels()
-    fig.legend(h, l, loc="lower center", ncol=3, fontsize=7.5, frameon=False)   # 線に重ならないよう図の下に置く
+    fig.legend(h, l, loc="lower center", ncol=3, fontsize=7.5, frameon=False)   # 凡例は図の下
     fig.tight_layout(rect=(0, 0.13, 1, 1)); fig.savefig(path, dpi=150); plt.close(fig)
 
 
@@ -100,7 +98,7 @@ def build_pdf(res, by_h, runs, fig_path, path):
     A(P("誤差 = 予測と実際の log 価格の差の平均(0.5 なら典型的に約 1.6 倍ずれる)。偏りがマイナス = 予測が高すぎ。"
         "的中率は 50%・90% に近いほど範囲の幅が正しい。90% 範囲の幅 = 上限 ÷ 下限の中央値(狭いほど役に立つ)。", "cap"))
     A(figure(fig_path, "図 1 手法ごとの誤差・90% 範囲の的中率・何年後の予測か別の誤差。"))
-    # 考察(自動)
+    # 考察
     best = res["誤差"].idxmin(); base = res.loc["ヘドニック"] if "ヘドニック" in res.index else None
     items = [f"<b>誤差が最も小さいのは {best}</b>(誤差 {res.loc[best, '誤差']:.2f}、90% 範囲の幅 {res.loc[best, '90% 範囲の幅(倍)']:.0f} 倍)。"]
     if base is not None:

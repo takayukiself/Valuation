@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-発表資料(A4 2 枚): これまでの考察の要点と使い方の示唆
-====================================================
-    cd Art_Pricing && python3 common/code/presentation.py      → reports/発表資料.pdf
-文章と数字は 2026-11-16 時点の結果(下の RUNS)から手で選んだもの。結果を更新したら文章の数字も見直す。
-図は RUNS の結果フォルダから取る(作品の予測の図だけ、この資料用に predictions.csv から描き直す)。
+発表資料(A4 2 枚) -> reports/発表資料.pdf
+    python3 common/code/presentation.py
+本文の数字は 2026-11-16 の結果(RUNS)から手で拾ったもの。結果を更新したら要見直し。
+図は RUNS の結果フォルダから。作品の予測の図だけ predictions.csv から描き直す。
 """
 import os, sys
 import numpy as np, pandas as pd
@@ -122,7 +121,7 @@ def pred_figure(path):
 
 def build():
     import tempfile
-    tmp = os.path.join(tempfile.mkdtemp(), "作品の予測.png")      # この資料用の図(一時ファイル)
+    tmp = os.path.join(tempfile.mkdtemp(), "作品の予測.png")      # 一時ファイル
     os.makedirs(paths.REPORTS, exist_ok=True)
     pred_figure(tmp)
     s = []; A = s.append

@@ -1,23 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-類似作品のトレンド: 入力した作品(作家・種別・サイズ・制作年)に近い作品の売買履歴だけで平滑線と予測線を引く
-=====================================================================================================
-    python3 code/analysis/comparables.py --init   # input/類似作品_入力.xlsx を作る(既にあれば作らない)
-    python3 run_all.py                       # 通常はこちら(入力シートの各行について図を作り、解説 PDF に載せる)
-    python3 code/analysis/comparables.py          # 単独: results/ の最新フォルダに出力
+類似作品のトレンド: 作家・種別・サイズ・制作年が近い作品だけで平滑線と予測線
+    python3 hedonic/code/analysis/comparables.py --init   # input/類似作品_入力.xlsx を作成
+    python3 hedonic/code/analysis/comparables.py          # results/ の最新に出力
 
-入力シート(すべてプルダウン): 作家・種別・サイズ(cm, 最大辺)・制作年。「設定」シートで近さの幅を変えられる。
-    比較_種別・比較_サイズ・比較_制作年を入れると、同じ作家の別の条件の類似作品を緑で同じ図に重ねる。
-類似作品: 同じ作家・同じ種別で、サイズが ±サイズ許容幅、制作年が ±制作年許容幅 の落札
-    (サイズ・制作年が不明の落札は除く)。最低件数に満たなければ、幅を 1.5 倍・2 倍・3 倍と広げる。
-平滑線: 類似作品の log 落札価格(USD)を四半期ごとに平均し、全作家共通の季節効果を差し引いて
-    local linear trend(Kalman 平滑化)。観測誤差 = 四半期内のばらつき ÷ 件数。
-予測線: 直近 DRIFT_WINDOW_Y 年の random walk + 一定ドリフトで延ばす(季節のギザギザは付けない)。
-    帯は「類似作品の典型的な価格水準」の 90% 区間で、個々の落札のばらつきはさらに上乗せされる。
-    作家全体のモデル(縮小推定)と違い、類似作品だけのデータなので件数が少ないと帯が広い。
-青線: 作家全体のモデル(品質調整済み指数の平滑値と予測、季節調整済み)を、類似作品の属性(ハウス・サイズなど)の
-    平均で価格に換算したもの。橙(類似作品だけ)と比べると、その価格帯が作家全体より強いか弱いかが分かる。
-出力: results/<日時>/comparables/<番号>_<作家>_<種別>_<サイズ>cm_<制作年>.png、comparables.csv
+入力シート: 作家・種別・サイズ(cm, 最大辺)・制作年。近さの幅は設定シート。
+    比較_種別・比較_サイズ・比較_制作年があれば同じ作家の別条件を緑で重ねる。
+類似作品: 同じ作家・種別、サイズ ±許容幅、制作年 ±許容幅(不明は除外)。
+    最低件数未満なら幅を 1.5・2・3 倍。
+平滑線: log RP(USD)の四半期平均から共通の季節効果を引いて local linear trend(Kalman 平滑化)。
+    観測誤差 = 四半期内分散 / 件数。
+予測線: 直近 DRIFT_WINDOW_Y 年の RW + 一定ドリフト(季節なし)。
+    帯は類似作品の価格水準の 90% 区間(個々の落札のばらつきは含まない)。件数が少ないと広い。
+青線: 作家全体のモデル(季節調整済み)を類似作品の属性平均で価格に換算。
+出力: comparables/<番号>_<作家>_<種別>_<サイズ>cm_<制作年>.png、comparables.csv
 """
 import os, sys, re, pickle, argparse, datetime
 import numpy as np, pandas as pd
@@ -54,8 +50,7 @@ EXAMPLES = [["○", "Yayoi Kusama", "Painting", 100, 1995, "Painting", 30, 2010,
 
 
 def init_book(model, path=BOOK, rows=None, settings=None):
-    """rows を渡すとその行で作る(列を増やしたときの作り直し用。Excel で保存したプルダウンは openpyxl で
-    読み書きすると消えるので、追記ではなく作り直す)。"""
+    """rows があればその行で作り直す(openpyxl で読み書きすると Excel 保存のプルダウンが消えるので追記しない)。"""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
     from openpyxl.worksheet.datavalidation import DataValidation
@@ -139,8 +134,7 @@ def smooth_and_forecast(m, comp, H, end_q=None):
     keep = grid >= end_q - 4 * h3.DRIFT_WINDOW_Y
     yw, rw = y[keep], r[keep]
     fc = h3.fit_trend(yw, rw, slope=False, fixed=None if np.isfinite(yw).sum() >= h3.MIN_Q_MLE else med("fc"))
-    # 水準の揺れ(sigma^2_eta)が 0 に張り付くと平滑線が一直線になり、ドリフトの誤差が小さく出すぎる
-    # (作品の構成の入れ替わりなどの揺れを無視することになる)。作家全体の中央値を下限にする。
+    # sigma^2_eta が 0 に張り付くと平滑線が直線になりドリフトの誤差が過小。作家全体の中央値を下限に
     floor = med("fc")
     if fc["params"][0] < floor[0]:
         fc = h3.fit_trend(yw, rw, slope=False, fixed=[floor[0], 0.0, max(fc["params"][2], floor[2])])
@@ -151,7 +145,7 @@ def smooth_and_forecast(m, comp, H, end_q=None):
         a = h3._T @ a; P = h3._T @ P @ h3._T.T + Q
         mu.append(a[0]); var.append(P[0, 0])
     mu, var = np.array(mu), np.array(var)
-    # 予測の起点を平滑線の終点にそろえる(表示用と予測用でモデルが違うため)
+    # 予測の起点を平滑線の終点に合わせる(表示用と予測用でモデルが違う)
     shift = disp["as"][-1, 0] - mu[0]
     return dict(grid=grid, level=disp["as"][:, 0], mu=mu + shift, var=var, drift_q=fc["af"][-1, 1],
                 drift_se_q=np.sqrt(fc["Pf"][-1, 1, 1]), nq=nq, s2=s2, fixed=disp["fixed"])
@@ -234,7 +228,7 @@ def main():
     lv = m["hed"]["design"].levels
     full["medium"] = full["medium"].where(full["medium"].isin(lv["medium"]), "Other")
     out = paths.out("comparables")
-    for f in os.listdir(out):                         # 入力が変わったときに古い図が残らないように
+    for f in os.listdir(out):                         # 古い図を消す
         os.remove(os.path.join(out, f))
     H = s["horizon"]; summ = []
     for i, (_, r) in enumerate(rows.iterrows(), 1):

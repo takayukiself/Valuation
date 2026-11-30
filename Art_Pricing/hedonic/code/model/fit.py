@@ -1,21 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-モデルを推定し、結果フォルダ results/<日時>/ に保存する
-======================================================
-    python3 run_all.py          # 通常はこちら(推定から解説 PDF まで一括)
-    python3 code/model/fit.py        # 推定だけ。単独で実行すると新しい結果フォルダを作る
+モデルを推定して results/<日時>/ に保存
+    python3 hedonic/code/model/fit.py   # 単独実行時は新しい結果フォルダ
 
-model/model.pkl                 : 予測・提案書・レポートが読む推定済みモデル
-tables/beta_common.csv          : 全作家共通の係数 beta, SE, 作家間 sd tau(マクロ)
-tables/beta_by_artist.csv       : 作家別の縮小推定 beta+b_a(作家内データが MIN_COL_N 件未満の列は空欄)
-tables/artist_summary.csv       : 作家別の件数・残差 sd・ドリフト(生/縮小)
-tables/artist_index.csv         : 作家×四半期の品質調整済み指数(alpha と平滑値)
-tables/seasonal.csv             : 全作家共通の四半期季節効果(log, 合計 0)
-tables/buyer_premium.csv        : ハウス × 価格帯の買い手手数料 RP/HP(売却コストの推定に使う)
-tables/rho_repeat_sales.csv     : リピートセールによる持続率 rho(仕様別)
-tables/repeat_sales_pairs.csv   : rho の推定に使った同一作品の売却ペア(目視確認用)
+model/model.pkl                 推定済みモデル
+tables/beta_common.csv          共通係数 beta, SE, 作家間 sd tau
+tables/beta_by_artist.csv       作家別の縮小推定 beta+b_a(作家内 MIN_COL_N 件未満の列は空欄)
+tables/artist_summary.csv       作家別の件数・残差 sd・ドリフト(生/縮小)
+tables/artist_index.csv         作家×四半期の指数(alpha と平滑値)
+tables/seasonal.csv             四半期季節効果(log, 合計 0)
+tables/buyer_premium.csv        ハウス × 価格帯の RP/HP
+tables/rho_repeat_sales.csv     リピートセールの rho(仕様別)
+tables/repeat_sales_pairs.csv   rho 推定に使ったペア(目視確認用)
 figures/1_beta_common.png / 2_artist_index.png / 3_drift.png
-figures/artists/<作家>.png      : 作家ごとの価格指数(2_artist_index.png の 1 作家分を大きく)
+figures/artists/<作家>.png
 """
 import os, sys, pickle
 import numpy as np, pandas as pd
@@ -80,26 +78,26 @@ INDEX_LEGEND = ("灰色の点と線: 四半期ごとの値(季節効果込み、
 
 
 def draw_index(ax, m, a, horizon_y=5):
-    """作家 a の品質調整済み価格指数(現在 = 100)を ax に描く。x 軸は最初のデータから予測の終わりまで。"""
+    """作家 a の品質調整済み指数(現在 = 100)。x 軸は最初のデータ〜予測の終わり。"""
     tr = m["trends"][a]; t = tr["grid"].to_timestamp()
     base = tr["disp"]["as"][-1, 0]                      # 現在 = 100
     al = np.asarray(tr["alpha"]); ok = np.isfinite(al)
-    # 薄い灰色: 四半期の推定値(点)とそれをつないだ線 = 季節効果を含む実際の動き
+    # 灰: 四半期の推定値(季節込み)
     pos = np.flatnonzero(ok)                             # 1 年を超える空白では線を切る
     brk = np.flatnonzero(np.diff(pos) > 4) + 1
     xs = np.insert(t[pos].to_numpy().astype("datetime64[ns]"), brk, np.datetime64("NaT"))
     ys = np.insert(al[pos], brk, np.nan)
     ax.plot(xs, 100 * np.exp(ys - base), color=C_MUTED, lw=0.7, alpha=0.7)
     ax.scatter(t[ok], 100 * np.exp(al[ok] - base), s=5, color=C_MUTED, alpha=0.8, lw=0)
-    # 青の実線: 季節調整済みの平滑値
+    # 青: 季節調整済みの平滑値
     ax.plot(t, 100 * np.exp(tr["disp"]["as"][:, 0] - base), color=C_SERIES, lw=2)
     mu, v = h3.forecast_index(m, a, 4 * horizon_y)
     tf = pd.period_range(m["end_q"], periods=len(mu), freq="Q")
     s_f = np.asarray(m.get("seasonal", np.zeros(4)))[np.asarray(tf.quarter) - 1]
     tf = tf.to_timestamp()
     fb = tr["fc"]["af"][-1, 0]
-    mu_sa = mu - s_f                                    # 季節効果を除いた予測(なめらか)
-    # 帯は季節調整済みの予測を中心にした 90%(季節のギザギザは帯の幅に比べて小さい)
+    mu_sa = mu - s_f                                    # 季節調整済みの予測
+    # 帯は季節調整済み予測の 90%(季節の振れは帯幅に比べ小さい)
     ax.fill_between(tf, 100 * np.exp(mu_sa - fb - 1.645 * np.sqrt(v)),
                     100 * np.exp(mu_sa - fb + 1.645 * np.sqrt(v)), color=C_SERIES, alpha=0.12, lw=0)
     ax.plot(tf, 100 * np.exp(mu - fb), color=C_MUTED, lw=0.7, alpha=0.7)          # 季節効果込みの予測
@@ -166,7 +164,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-dir", default=h3.DATA_DIR, help="作家別 CSV のフォルダ(既定: data/clean)")
     a = ap.parse_args()
-    if not os.environ.get(paths.ENV):               # 単独実行: モデルが変わるので新しい結果フォルダ
+    if not os.environ.get(paths.ENV):               # 単独実行: 新しい結果フォルダ
         print(f"[fit] 結果フォルダ: {paths.new_run('fit.py 単独実行')}")
     m = h3.fit_all(a.data_dir)
     with open(os.path.join(paths.out("model"), "model.pkl"), "wb") as f:

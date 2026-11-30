@@ -1,25 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-作品の予測(手法の比較): 入力シートの作品について、今と 1〜5 年後の価格の範囲を最大 6 通りで並べる
-==========================================================================================
-    cd Art_Pricing && python3 run_all.py              # 通常はこちら(全手法の後、手法の比較の次に実行)
-    python3 common/code/predict_work.py               # 単独: common/results/ の最新フォルダに出力
+作品の予測: 入力シートの作品について、今〜5 年後の価格の範囲を手法別に比較
+    python3 common/code/predict_work.py   -> common/results/<日時>/predictions/
 
-入力: Art_Pricing/input/作品の予測_入力.xlsx(無ければ記入例入りで作る。全てプルダウン)
-    作家・種別・サイズ・制作年・エディション数・ハウス・開催地、エスティメートの下限・上限(任意、USD・ハンマー価格)。
-手法(エスティメートの列が空なら 4 通り、入っていれば 6 通り):
-    ヘドニック                                   hedonic の最新の model.pkl。value_work(購入価格なし)
-    ヘドニック + エスティメート(入力あり)       hedonic_est のモデルで今の水準(入力したエスティメートを使う)、
-                                                 伸びとその不確かさは hedonic の作家の相場の予測(エスティメートは今の相場で付くため)
-    ヘドニック + エスティメート(入力なし)       hedonic_est の最新の model.pkl に「エスティメート欠損」として入力
-    勾配ブースティング                           今の水準 = 勾配ブースティング(5 本の分位点)、
-                                                 将来の伸びとその不確かさ = hedonic の作家の相場の予測(組み合わせ型)
-    勾配ブースティング + エスティメート(入力あり/なし)  同上。学習はエスティメート込み。入力ありは入れた値、なしは欠損
-    勾配ブースティングの範囲は、バックテストで狭すぎたので backtest/gb_calibration.csv の倍率で広げる
-    (1 年後までの答え合わせで 50%・90% の的中率がちょうどになる倍率)。
-    k 年後の分位点 = 今の中央値 + 相場の伸び g_k ± √(補正後の今の幅² + z² × 相場の予測の分散の増分)
-出力: common/results/<日時>/predictions/ に 作品の予測.pdf、predictions.csv、NN_<作家>.png
-価格は USD・買い手手数料込みの落札価格。円は設定シートの為替で併記。
+入力: input/作品の予測_入力.xlsx(なければ記入例入りで作る)
+    作家・種別・サイズ・制作年・エディション数・ハウス・開催地・エスティメート下限/上限(任意, USD, ハンマー)
+手法(エスティメート空欄なら 4、あれば 6):
+    ヘドニック                         hedonic の model.pkl, value_work(購入価格なし)
+    ヘドニック + エスティメート(あり)  今の水準 = hedonic_est、伸びと分散 = hedonic の相場予測
+    ヘドニック + エスティメート(なし)  hedonic_est に est_missing=1
+    勾配ブースティング                 今の水準 = GB の 5 分位点、伸びと分散 = hedonic の相場予測
+    勾配ブースティング + エスティメート(あり/なし)  学習はエスティメート込み
+GB の幅は backtest/gb_calibration.csv の倍率で補正(1 年後までで 50%・90% 的中率が合う倍率)。
+    q_k = 今の中央値 + g_k ± √(補正後の今の幅² + z² × 相場予測の分散の増分)
+出力: 作品の予測.pdf、predictions.csv、NN_<作家>.png
+USD・買い手手数料込み。円は設定シートの為替。
 """
 import os, sys, pickle, datetime
 import numpy as np, pandas as pd
@@ -35,7 +30,7 @@ import h3                                          # noqa: E402
 import fit                                         # noqa: E402  (フォント・色)
 import gb_model                                    # noqa: E402
 
-import est_model                                   # noqa: E402,F401  (hedonic_est の model.pkl を読むのに必要)
+import est_model                                   # noqa: E402,F401  (hedonic_est の model.pkl の読み込みに必要)
 
 BOOK = os.path.join(paths.INPUT, "作品の予測_入力.xlsx")
 S_IN, S_SET, S_LISTS = "入力", "設定", "選択肢"
@@ -59,7 +54,7 @@ _MEMO = "記入例(エスティメートは Claude が 2022 年以降の類似�
 EXAMPLES = [["○", "Yayoi Kusama", "Painting", 100, 1995, None, "Christie's", "Hong Kong", 1_000_000, 1_500_000, _MEMO],
             ["○", "Takashi Murakami", "Print", 60, 2010, 300, "Christie's", "USA", 2_000, 3_000, _MEMO],
             ["○", "David Hockney", "Print", 90, 1990, 50, "Sotheby's", "UK", 12_000, 18_000, _MEMO]]
-# (表示名, 中身の短い説明, 色, 手法の比較での名前, エスティメートの入力が要るか, 破線か)
+# (表示名, 説明, 色, 手法の比較での名前, エスティメート入力が必要か, 破線)
 METHODS = [
     ("ヘドニック", "属性 + 作家ごとの相場の流れ", fit.C_SERIES, "ヘドニック", False, False),
     ("勾配ブースティング", "今の水準 = 機械学習、伸び = ヘドニックの相場", "#c98a1b", "勾配ブースティング", False, False),
@@ -88,8 +83,7 @@ PCTS = [5, 25, 50, 75, 95]
 
 # ---------------- 入力シート ----------------
 def init_book(levels, artists, path=BOOK, rows=None, settings=None):
-    """rows を渡すとその行で作る(列を増やしたときの作り直し用。Excel で保存したプルダウンは openpyxl で
-    読み書きすると消えるので、追記ではなく作り直す)。"""
+    """rows があればその行で作り直す(openpyxl で読み書きすると Excel 保存のプルダウンが消えるので追記しない)。"""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
     from openpyxl.worksheet.datavalidation import DataValidation
@@ -145,8 +139,8 @@ def read_book(path=BOOK):
 
 
 def ensure_book(levels, artists):
-    """入力シートが無ければ記入例入りで作る。古い形(エスティメートの列が無い)なら、行と設定を残して作り直す
-    (元のファイルはゴミ箱へ)。記入例と同じ作品の行には記入例のエスティメートを入れる。"""
+    """なければ記入例入りで作成。エスティメート列のない旧形式は行と設定を残して作り直す(旧ファイルはゴミ箱)。
+    記入例と同じ作品の行には記入例のエスティメートを入れる。"""
     if not os.path.exists(BOOK):
         init_book(levels, artists)
         print(f"[predict] 入力シートが無いので記入例入りで作成: {BOOK}")
@@ -178,7 +172,7 @@ def num(v):
 
 
 def est_of(w):
-    """(下限, 上限) USD。片方だけなら同じ値。無ければ None。"""
+    """(下限, 上限) USD。片方だけなら同値。なければ None。"""
     lo, hi = num(w.get(EST_COLS[0])), num(w.get(EST_COLS[1]))
     if lo is None and hi is None:
         return None
@@ -195,8 +189,8 @@ def hedonic_table(m, w, H):
 
 
 def hedonic_est_table(m_e, m_h, w, H, est):
-    """入力したエスティメートを使う hedonic_est。今の水準 = hedonic_est の指数の現在値 + 属性・エスティメートの効果、
-    伸びとその不確かさ = hedonic の作家の相場の予測(エスティメートは今の相場で付くので、伸びは相場から借りる)。"""
+    """hedonic_est(エスティメート入力あり)。水準 = hedonic_est の指数の現在値 + 属性・エスティメート、
+    伸びと分散 = hedonic の相場予測(エスティメートは現時点の相場で付くため)。"""
     hed, a = m_e["hed"], w["作家"]; des = hed["design"]
     house = h3._norm_house(pd.Series([w["ハウス"]]))[0]
     ed = num(w["エディション数"])
@@ -221,7 +215,7 @@ def hedonic_est_table(m_e, m_h, w, H, est):
 
 
 def gb_now(bundle, w, est=None):
-    """今(学習データの最後の四半期)の 5 本の分位点(log)。est = (下限, 上限) か None(欠損)。"""
+    """学習データ最終四半期の 5 分位点(log)。est = (下限, 上限) or None。"""
     end_q = bundle["end_q"]
     ed = num(w["エディション数"])
     row = pd.DataFrame({"artist": [w["作家"]], "medium": [w["種別"]], "house": [w["ハウス"]], "place": [w["開催地"]],
@@ -235,7 +229,7 @@ def gb_now(bundle, w, est=None):
 
 
 def gb_table(bundle, cal, m_h, w, H, est=None):
-    """組み合わせ型: 今の水準と幅は勾配ブースティング(倍率で補正)、伸びと不確かさの増分は hedonic の相場の予測。"""
+    """水準と幅 = GB(倍率で補正)、伸びと分散の増分 = hedonic の相場予測。"""
     q = gb_now(bundle, w, est)
     mid = q[2]
     off = {5: cal["k90"] * (q[0] - mid), 25: cal["k50"] * (q[1] - mid), 75: cal["k50"] * (q[3] - mid), 95: cal["k90"] * (q[4] - mid)}
@@ -300,7 +294,7 @@ def plot_work(res, w, focus, path):
     for n in res:
         t, c, dash = res[n], MI[n][2], MI[n][5]
         side = "上" if n.endswith("・上)") else "下" if n.endswith("・下)") else ""
-        if side:                                       # エスティメートの上下: 細い点線
+        if side:                                       # エスティメート上下: 細い点線
             a1.plot(t["year"], t["p50"], color=c, lw=1.1, ls=":", marker="^" if side == "上" else "v", ms=3.5)
             continue
         a1.plot(t["year"], t["p50"], color=c, lw=2, marker="o", ms=3.5, label=n, ls="--" if dash else "-")
@@ -318,7 +312,7 @@ def plot_work(res, w, focus, path):
     names = list(res)[::-1]
     for i, n in enumerate(names):
         r = res[n].set_index("year").loc[focus]; c = MI[n][2]
-        if n.endswith(("・上)", "・下)")):             # エスティメートの上下は細く薄く
+        if n.endswith(("・上)", "・下)")):             # 上下は細く薄く
             a2.plot([r["p5"], r["p95"]], [i, i], color=c, lw=1.0, alpha=0.6, solid_capstyle="butt")
             a2.plot([r["p25"], r["p75"]], [i, i], color=c, lw=4, alpha=0.3, solid_capstyle="butt")
             a2.plot(r["p50"], i, "^" if n.endswith("・上)") else "v", color=c, ms=6)

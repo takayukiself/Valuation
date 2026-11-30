@@ -1,14 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-Art_Pricing のモデル解説 PDF を作る(hedonic_3 モデル)
-=================================
-    python3 run_all.py                # 通常はこちら(推定・検証の後にこの PDF まで作る)
-    python3 hedonic/code/report/build_report.py    # 単独: hedonic/results/ の最新フォルダの結果から作り直す
+モデル解説 PDF(hedonic_3)
+    python3 hedonic/code/report/build_report.py   # hedonic/results/ の最新から
     -> results/<日時>/report/Art_Pricing_モデル解説_<日時>.pdf
 
-社員向けの構成: 第 1 部 全体像(数式なし) / 第 2 部 結果の見方 / 第 3 部 どこまで信用できるか / 付録(数式・データ・コード・設定)。
-章番号は build() の CH で決める。表・数値は結果フォルダの CSV と model.pkl から読み、考察の多くは結果から自動で書く。
-データを見て書いた定性的な記述(3 章のピークの時期など)は手で更新すること。
+第 1 部 全体像(数式なし) / 第 2 部 結果の見方 / 第 3 部 信頼性 / 付録。章番号は build() の CH。
+表・数値は結果フォルダの CSV と model.pkl から。考察は大半が自動生成。
+定性的な記述(3 章のピークの時期など)は手で更新。
 """
 import os, sys, re, json, inspect, tempfile, datetime
 import numpy as np, pandas as pd
@@ -58,9 +56,9 @@ W = A4[0] - 36 * mm
 H_MAX = 205 * mm
 
 
-# HeiseiKakuGo に無い字形を置き換える(en dash・マイナス記号は空白に、~ は上付きの波線になる)
+# HeiseiKakuGo にない字形の置換(en dash・マイナスは空白、~ は上付き波線になる)
 GLYPH = str.maketrans({"–": "-", "−": "-", "~": "～",
-                       # アクセント付きの欧文字は字間が空くのでアクセントを外す(Lévy -> Levy, König -> Konig)
+                       # アクセント付き欧文字は字間が空くので外す(Lévy -> Levy)
                        "é": "e", "è": "e", "ê": "e", "á": "a", "à": "a", "ä": "a", "ö": "o", "ó": "o",
                        "ü": "u", "ú": "u", "í": "i", "ñ": "n", "ç": "c", "É": "E", "Ö": "O", "Ü": "U"})
 
@@ -92,7 +90,7 @@ def figure(path, caption, width=1.0):
     from reportlab.lib.utils import ImageReader
     iw, ih = ImageReader(path).getSize()
     w = W * width
-    h = min(w * ih / iw, H_MAX)                # 縦長の図は 1 ページに収まるよう縮める
+    h = min(w * ih / iw, H_MAX)                # 縦長の図は 1 ページに収める
     return KeepTogether([Image(path, width=h * iw / ih, height=h), P(caption, "cap")])
 
 
@@ -118,7 +116,7 @@ def on_page(c, doc):
     c.restoreState()
 
 
-# ---------------- 図(このレポート用に追加で作るもの) ----------------
+# ---------------- 追加の図 ----------------
 def plot_seasonal(m, path):
     e, se = np.asarray(m["seasonal"]), np.asarray(m["seasonal_se"])
     fig, ax = plt.subplots(figsize=(7, 2.8))
@@ -354,7 +352,7 @@ def gallery_section(A, m, n, es):
                      f"{r.jump:+.2f}({r.jump_p:.2f})", f"{r.slope_change:+.3f}({r.slope_change_p:.2f})"])
     A(table(rows, [0.30, 0.10, 0.20, 0.18, 0.22], align_right=(1, 2, 3, 4)))
 
-    # 考察と結論(結果から自動生成)
+    # 考察と結論(自動)
     sig = lambda p: "偶然とは言いにくい" if p < 0.05 else ("やや偶然とは言いにくい" if p < 0.1 else "偶然の範囲")
     items = []
     if t1b is not None:
@@ -460,7 +458,7 @@ def build():
     tmp = tempfile.mkdtemp()
     f_seas = os.path.join(tmp, "seasonal.png"); plot_seasonal(m, f_seas)
 
-    # 6 章の例: 市場価格(中央値)で買い、手数料 9%・9%、割引なし
+    # 6 章の例: 中央値で購入、手数料 9%・9%、割引なし
     ex = dict(artist="Yayoi Kusama", medium="Painting", size_cm=100, house="Christie's", place="Hong Kong", creation_year=1995)
     BUY_FEE, SELL_FEE = 0.09, 0.09
     res_g = h3.value_work(m, **ex, horizon_y=5)
@@ -469,7 +467,7 @@ def build():
     f_tv = os.path.join(tmp, "tv.png")
     predict.plot_tv(res_g, "Yayoi Kusama / Painting 100cm / 1995 / Christie's Hong Kong  将来の落札価格の分布(USD)", f_tv)
 
-    # 結果の要点(1 章で使う)
+    # 要点(1 章)
     bt_tot = None
     if os.path.exists(os.path.join(paths.out("backtest"), "lots.csv")):
         bt_tot = backtest.summarize(pd.read_csv(os.path.join(paths.out("backtest"), "lots.csv")))

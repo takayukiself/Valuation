@@ -1,24 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-イベントスタディ: ギャラリー所属開始・美術館収蔵の前後で、品質調整済み価格指数がどう動くか
-=========================================================================================
-    python3 run_all.py                  # 通常はこちら(推定の後に実行される)
-    python3 code/analysis/event_study.py     # 単独: results/ の最新フォルダのモデルを使う
+イベントスタディ: ギャラリー所属開始・美術館収蔵の前後の品質調整済み価格指数
+    python3 hedonic/code/analysis/event_study.py   # results/ の最新のモデル
 
 入力:
-  results/<日時>/model/model.pkl          … 作家×四半期の品質調整済み指数 alpha とその推定分散
-  data/reference/artist_institutions.csv … 作家×(ギャラリー/美術館)×開始年(Museum Gallery Info の一覧に載る先のみ)
+  model/model.pkl                         作家×四半期の alpha と推定分散
+  data/reference/artist_institutions.csv  作家×(ギャラリー/美術館)×開始年(Museum Gallery Info の一覧のみ)
 
-方法: stacked event study
-  1. alpha を作家×年に集約(精度加重平均)= 年次の品質調整済み指数 y_{a,t}
-  2. イベント e(作家 a, 開始年 E)ごとに [E-PRE, E+POST] を切り出し、
-     その窓で同種イベントの無い作家を対照として積む(処置の重なりによるバイアスを避ける)
-  3. y_{s,a,t} = mu_{s,a} + lambda_{s,t} + sum_k beta_k 1[a=処置, t-E=k] + eps    (k=-1 を基準)
-     mu: 積み×作家の固定効果(作家の水準), lambda: 積み×年の固定効果(市場全体の動き)
-     重み = 1/(Var(y) + 中央値 Var) … 推定誤差の小さい作家ほど重いが極端にならないよう床を置く
-     SE は作家クラスタ(クラスタ数が少ないので目安)
-  beta_k = イベントから k 年後の、対照作家と比べた価格指数の差(log)。
-  k<-1 の beta が 0 から離れていれば「イベント前から既に上がっていた」(逆因果・選抜)のサイン。
+stacked event study:
+  1. alpha を作家×年に精度加重平均 -> y_{a,t}
+  2. イベント(作家 a, 開始年 E)ごとに [E-PRE, E+POST] を切り出し、窓内に同種イベントのない作家を対照として積む
+  3. y_{s,a,t} = mu_{s,a} + lambda_{s,t} + sum_k beta_k 1[a=処置, t-E=k] + eps   (k=-1 基準)
+     mu: 積み×作家 FE, lambda: 積み×年 FE
+     重み = 1/(Var(y) + 中央値 Var)
+     SE は作家クラスタ(クラスタ数少、目安)
+  k<-1 の beta が 0 から離れていれば事前トレンド(逆因果・選抜)。
 """
 import os, sys, pickle
 import numpy as np, pandas as pd
@@ -139,9 +135,7 @@ def estimate(st):
                  "post_avg_se": post[1], "post_avg_p": post[2], "clusters": G, "n_obs": len(st)}
 
 
-# ============================================================
-#  トレンド調整版: 処置作家の「イベント前の直線トレンド」を差し引く
-# ============================================================
+# ---------------- トレンド調整版: 処置作家のイベント前の直線トレンドを引く ----------------
 MIN_PRE_DETREND = 3           # 事前トレンドを推定するのに必要なイベント前の年数
 
 

@@ -1,22 +1,17 @@
 # -*- coding: utf-8 -*-
 """
-ギャラリーの格(Tier)と品質調整済み価格指数: 所属の推移を図に重ね、Tier ごとの価格水準の差を推定する
-================================================================================================
-    python3 run_all.py                      # 通常はこちら(推定の後に実行される)
-    python3 code/analysis/gallery_tier.py        # 単独: results/ の最新フォルダのモデルを使う
+ギャラリー Tier と品質調整済み価格指数: 所属の推移を図に重ね、Tier ごとの水準差を推定
+    python3 hedonic/code/analysis/gallery_tier.py   # results/ の最新のモデル
 
 入力:
-    data/reference/gallery_history.csv  作家 × 所属開始年 × ギャラリー × Tier(extract_galleries.py が原本から作る)
-    model/model.pkl                     作家 × 四半期の品質調整済み指数 alpha とその推定分散
-状態の決め方: 各作家・各年の状態は、その年までに所属したギャラリーのうち最も上の Tier
-    (Tier1 > Tier2 > リスト外)。最初の所属記録より前は「無所属」。所属の終了は記録が無いので続くとみなす。
-推定: alpha_{a,q} = 作家の固定効果 + 四半期の固定効果(市場全体の動き・季節) + sum_k gamma_k 1[状態 = k] + 誤差
-    基準 = 無所属。gamma_k = 同じ作家が状態 k の時期は、無所属の時期より価格水準が何 % 高いか(log)。
-    重み = 1/(alpha の推定分散 + その中央値)、SE は作家クラスタ。
-    仕様 B では作家ごとの直線トレンドも入れる(上り調子の作家ほど大手に移る、という逆の因果を一部取り除く)。
-    alpha は作家 × 四半期の固定効果なので、Tier を作品単位のヘドニック回帰に直接入れることはできない
-    (作家 × 時期の変数は alpha に吸収される)。そのため指数の段階で推定する。
-出力: results/<日時>/gallery/
+    data/reference/gallery_history.csv  作家 × 所属開始年 × ギャラリー × Tier(extract_galleries.py)
+    model/model.pkl                     alpha と推定分散
+状態: その年までに所属した最上位 Tier(Tier1 > Tier2 > リスト外)。最初の記録より前は無所属。終了は記録なしなので継続扱い。
+推定: alpha_{a,q} = 作家 FE + 四半期 FE + sum_k gamma_k 1[状態 = k] + 誤差   (基準 = 無所属)
+    重み = 1/(alpha の推定分散 + 中央値)、SE は作家クラスタ。
+    仕様 B は作家別の直線トレンド込み(上り調子の作家ほど大手に移る逆因果の対策)。
+    Tier は作家×時期の変数で alpha に吸収されるので、作品単位の回帰ではなく指数の段階で推定。
+出力: gallery/
 """
 import os, sys, pickle
 import numpy as np, pandas as pd
@@ -63,7 +58,7 @@ def build_panel(m, hist):
 
 
 def transitions(m, hist, panel):
-    """状態が変わった時点(データの期間内)と、その前後 2 年の平滑指数の伸び(年率)。"""
+    """状態が変わった時点(データ期間内)と前後 2 年の平滑指数の伸び(年率)。"""
     rows = []
     for a, g in panel.groupby("artist"):
         g = g.reset_index(drop=True)

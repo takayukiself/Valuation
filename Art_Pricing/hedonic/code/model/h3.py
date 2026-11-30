@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """
 hedonic_3: 階層ヘドニック(partial pooling) + 作家別 local linear trend + TV 分布
-==============================================================================
 (1) ヘドニック(全作家を縦積み, 落札のみ)
 
     log RP_i = alpha_{a,q} + x_i'(beta + b_a) + eps_i,   eps_i ~ N(0, s2_a)
@@ -35,7 +34,7 @@ import scipy.sparse as sp
 from scipy import stats, optimize
 
 import calibrate                                   # 同じフォルダ: 売却コスト・持続率 rho の推定
-import paths                                       # code/paths.py: フォルダ構成
+import paths                                       # common/code/paths.py
 
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -468,8 +467,7 @@ def shrink_drift(trends):
     dbar = np.sum(w * d) / np.sum(w)
     Qs = np.sum(w * (d - dbar) ** 2)
     tau2 = max(0.0, (Qs - (len(d) - 1)) / (np.sum(w) - np.sum(w ** 2) / np.sum(w)))
-    # 市場平均は作家間のばらつき tau2 も入れた重みで取り直す(下の縮小と同じ前提にする)。
-    # 1/v だけだと推定誤差の小さい大手数人(Hockney・Warhol)がほぼ平均を決めてしまう
+    # 市場平均も tau2 込みの重みで(1/v だけだと Hockney・Warhol など数人でほぼ決まる)
     wr = 1 / (v + tau2)
     dbar = np.sum(wr * d) / np.sum(wr)
     if tau2 > 0:

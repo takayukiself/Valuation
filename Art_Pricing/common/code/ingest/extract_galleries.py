@@ -1,19 +1,18 @@
 # -*- coding: utf-8 -*-
 """
-原本 Excel から、ギャラリーの Tier リストと作家ごとの所属ギャラリーの推移を取り出す
-==================================================================================
-    python3 code/ingest/extract_galleries.py                     # data/raw/ の最新フォルダ
-    python3 code/ingest/extract_galleries.py --local data/raw/2026Q3
+原本 Excel -> ギャラリー Tier リスト、作家ごとの所属ギャラリーの推移
+    python3 common/code/ingest/extract_galleries.py                  # data/raw/ の最新
+    python3 common/code/ingest/extract_galleries.py --local data/raw/2026Q3
 
-読むシート:
-    「Museum  Gallery Info」  Tier 1 / Tier 2 のギャラリー名(全ブック共通のリスト)
-    「キャリア分析」          年・所属ギャラリー(新しく所属した年に行がある)
+シート:
+    Museum  Gallery Info   Tier 1 / Tier 2 のギャラリー名(全ブック共通)
+    キャリア分析           年・所属ギャラリー(所属開始年に行)
 出力(data/reference/):
     gallery_tiers.csv    tier, gallery
     gallery_history.csv  artist, year, gallery, tier, tier_sheet, file
-        tier はギャラリー名を Tier リストと照合して付け直した値(1 / 2 / 3 = リスト外)。
-        シートに書かれた Tier(tier_sheet)はリストと食い違う行がある(例: 村上の Gagosian が 3)ので使わない。
-同じ作家のブックが複数ある場合(【全実績】と【キャンバス】)は【全実績】を使う。
+tier はギャラリー名を Tier リストと照合し直した値(1 / 2 / 3 = リスト外)。
+tier_sheet はリストと食い違う行あり(村上の Gagosian が 3 など)、未使用。
+同じ作家のブックが複数(【全実績】/【キャンバス】)なら【全実績】。
 """
 import os, sys, re, glob, json, argparse, unicodedata
 import pandas as pd
@@ -24,7 +23,7 @@ import paths                                      # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 S_LIST, S_CAREER = "Museum  Gallery Info", "キャリア分析"
-# sheets_config.json の name_map に無い作家名(ファイル名 -> モデルの作家名)
+# name_map に無い作家名(ファイル名 -> モデルの作家名)
 EXTRA_NAMES = {"村上隆": "Takashi Murakami", "ロッカクアヤコ": "Ayako Rokkaku", "塩田千春": "Chiharu Shiota",
                "岡﨑乾二郎": "Kenjiro Okazaki", "Xiaomin Feng": "Feng Xiaomin"}
 STOP = {"gallery", "galerie", "galleria", "the", "inc"}
@@ -36,7 +35,7 @@ def words(s):
 
 
 def tier_of(name, tiers):
-    """ギャラリー名に Tier リストの名前(単語列)が含まれていればその Tier、無ければ 3(リスト外)。"""
+    """ギャラリー名に Tier リストの名前(単語列)を含めばその Tier、なければ 3。"""
     w = " " + " ".join(words(name)) + " "
     hits = [t for t, g in tiers if (" " + " ".join(words(g)) + " ") in w]
     return min(hits) if hits else 3

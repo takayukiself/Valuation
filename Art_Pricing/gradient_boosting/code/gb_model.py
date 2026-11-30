@@ -1,27 +1,21 @@
 # -*- coding: utf-8 -*-
 """
-勾配ブースティング: 作品の属性(とエスティメート)から落札価格を学習し、hedonic と同じ答え合わせをする
-====================================================================================================
-    cd Art_Pricing && python3 run_all.py                            # 通常はこちら(この後に手法の比較・作品の予測)
-    python3 gradient_boosting/code/gb_model.py                                         # 単独: results/ の最新フォルダに出力
+勾配ブースティング(HistGradientBoostingRegressor)、hedonic と同じ条件でバックテスト
+    python3 gradient_boosting/code/gb_model.py   -> results/ の最新
 
-モデル: scikit-learn の HistGradientBoostingRegressor(決定木を少しずつ足していく方法)。
-    目的変数 = log(落札価格 USD、買い手手数料込み)。分位点の損失で 5%・25%・50%・75%・95% の 5 本を学習し、
-    50% を予測の中心、5〜95% を 90% 範囲、25〜75% を 50% 範囲とする(分布の形を仮定しない)。
-説明変数(2 通り):
-    gb      作家・種別・ハウス・開催地(カテゴリ)、log サイズ、サイズ欠損、制作年、log エディション、売却時期、四半期
-    gb_est  上に加えて log エスティメート中点、エスティメートの幅 log(上限/下限)、エスティメート欠損
-売却時期について: 決定木は学習期間の外へ延ばせないので、将来の予測は「最後の時期の水準のまま」(成長なし)になる。
-    hedonic のバックテストで作家ごとの伸びに予測力が無かったので、比較としてはむしろ公平。
-答え合わせ: input/backtest_config.json(hedonic と共通)の同じ起点・年数・作家の条件(各起点までのデータだけで学習)。
-    gb_est_noest  gb_est で学習したモデルに、予測する作品のエスティメートを隠して(欠損として)与える
-                  (在庫や未出品の作品の評価はこの状況。エスティメート込みで学習した意味があるかの答え合わせ)
-幅の補正: 分位点の損失で学習した範囲は狭すぎる(バックテストの 90% 的中率が 70〜80%)ので、
-    1 年後までの答え合わせで 50%・90% の的中率がちょうどになる倍率を求め、作品の予測(predict_work.py)で使う。
-出力: results/<日時>/backtest/lots_gb.csv・lots_gb_est.csv・lots_gb_est_noest.csv(1 件ごとの予測)、metrics_gb.csv、
-      backtest/gb_calibration.csv(幅の補正の倍率)、
-      model/gb_quantiles.pkl・gb_est_quantiles.pkl(全データで学習した 5 本のモデル)、
-      model/importance.csv(説明変数の重要度)、figures/importance.png
+目的変数 log(RP, USD)。分位点損失で 5/25/50/75/95% の 5 本。50% が中心、5〜95% が 90%、25〜75% が 50% 範囲。
+説明変数:
+    gb            作家・種別・ハウス・開催地(カテゴリ)、log サイズ、サイズ欠損、制作年、log エディション、売却時期、四半期
+    gb_est        + log エスティメート中点、log(上限/下限)、エスティメート欠損
+    gb_est_noest  gb_est のモデルに予測時だけエスティメート欠損で渡す(在庫・未出品の想定)
+売却時期: 木は学習期間外に外挿しないので将来は最終時期の水準のまま(成長なし)。
+    hedonic でも作家別の伸びに予測力がなかったので比較上は問題なし。
+バックテスト: input/backtest_config.json(hedonic と共通)。各起点までのデータで学習。
+幅の補正: 分位点損失の範囲は狭い(90% 的中率 70〜80%)。1 年後までで 50%・90% が合う倍率を
+    gb_calibration.csv に出し、predict_work.py で使う。
+出力:
+    backtest/lots_gb.csv・lots_gb_est.csv・lots_gb_est_noest.csv、metrics_gb.csv、gb_calibration.csv
+    model/gb_quantiles.pkl・gb_est_quantiles.pkl(全データ)、model/importance.csv、figures/importance.png
 """
 import os, sys, json, pickle
 import numpy as np, pandas as pd
@@ -41,7 +35,7 @@ CAT = ["artist", "medium", "house", "place"]
 BASE = CAT + ["log_size", "size_missing", "creation_year", "log_edition", "t", "quarter"]
 EST = ["log_est", "est_spread", "est_missing"]
 VARIANTS = {"gb": BASE, "gb_est": BASE + EST}
-NOEST = {"gb_est_noest": "gb_est"}                 # 予測時にエスティメートを隠す版(学習は gb_est)
+NOEST = {"gb_est_noest": "gb_est"}                 # 予測時だけエスティメートを隠す(学習は gb_est)
 PARAMS = dict(max_iter=300, learning_rate=0.06, max_leaf_nodes=31, min_samples_leaf=30, l2_regularization=1.0,
               categorical_features="from_dtype", early_stopping=False, random_state=0)
 
@@ -65,7 +59,7 @@ def features(df):
 
 
 def mask_est(X):
-    """エスティメートが無い作品として扱う(学習データのエスティメート欠損の作品と同じ形)。"""
+    """エスティメート欠損扱いにする。"""
     X = X.copy()
     if "log_est" in X:
         X["log_est"] = np.nan; X["est_spread"] = np.nan; X["est_missing"] = 1.0
@@ -73,7 +67,7 @@ def mask_est(X):
 
 
 def as_cat(X, cats=None):
-    """カテゴリ列を category 型に。学習時に無かった値は欠損(木は欠損用の枝で扱う)。"""
+    """カテゴリ列を category 型に。学習時にない値は欠損。"""
     X = X.copy(); cats = cats or {}
     for c in CAT:
         if c in X:
@@ -131,7 +125,7 @@ def _coverage_factor(g, lo, hi, target):
 
 
 def calibration(res):
-    """1 年後までの答え合わせで、50%・90% 範囲の的中率がちょうどになる倍率(作品の予測で使う)。"""
+    """1 年後までで 50%・90% 的中率が合う倍率。"""
     rows = []
     for v, lots in res.items():
         g = lots[lots["hy"] == 1]
@@ -152,7 +146,7 @@ def summarize(g):
 
 
 def importance(full, path_csv, path_png):
-    """全データで学習した中央値のモデルの、説明変数の重要度(並べ替えたときの誤差の増え方)。"""
+    """全データの中央値モデルの permutation importance。"""
     rows = []
     t_end = full["date"].max().to_period("Q")
     for v, cols in VARIANTS.items():

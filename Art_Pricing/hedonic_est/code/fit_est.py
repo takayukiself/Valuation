@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""hedonic_est の推定: est_model で h3 を差し替えてから hedonic の fit.py をそのまま実行する。"""
+"""hedonic_est の推定: est_model で h3 を差し替えて fit.py を実行。"""
 import est_model                                   # noqa: F401  (h3 にエスティメートの列を足す)
 import fit
 

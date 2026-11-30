@@ -1,15 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-TV 計算の前提値をデータから推定する(fit.py から呼ばれ、結果は model["calib"] に入る)
-=====================================================================================
-(1) 買い手手数料: RP / HP(手数料込み価格 / ハンマー価格)をハウス × 価格帯ごとに中央値で。
-    RP = HP の行(手数料が記録されていない)は除く。直近 PREMIUM_SINCE 年以降を使う。
-    売却コスト = 1 - (1 - SELLER_COMMISSION) / (RP/HP)
-    売り手手数料はデータに無いので h3.SELLER_COMMISSION(設定値)を使う。
-(2) 持続率 rho: 同じ作品が 2 回以上売られたリピートセールで、2 回目のヘドニック残差を
-    1 回目の残差に回帰した傾き(= value_work の rho の定義)。作品クラスタ SE。
-    同一作品の判定: 作家・タイトル・縦・横・制作年・種別の一致。Print・エディション付き・
-    同じ作家で 3 通り以上のサイズに現れるタイトル(Untitled など)は除き、同日の重複行は 1 つにする。
+TV 計算の前提値をデータから推定(fit.py から呼ぶ。結果は model["calib"])
+(1) 買い手手数料: RP/HP のハウス × 価格帯の中央値。RP = HP の行(手数料未記録)は除外。直近 PREMIUM_SINCE 年以降。
+    売却コスト = 1 - (1 - SELLER_COMMISSION) / (RP/HP)。売り手手数料はデータにないので設定値。
+(2) 持続率 rho: リピートセールで 2 回目のヘドニック残差を 1 回目に回帰した傾き(value_work の rho)。作品クラスタ SE。
+    同一作品 = 作家・タイトル・縦・横・制作年・種別が一致。Print・エディション付き・
+    3 通り以上のサイズに出るタイトル(Untitled など)は除外、同日の重複は 1 行に。
 """
 import numpy as np, pandas as pd
 
@@ -28,7 +24,7 @@ def band_of(hp_usd):
 def buyer_premium(df):
     """ハウス × 価格帯の RP/HP 中央値。件数が少ないセルは価格帯全体(全ハウス)の中央値で埋める。"""
     d = df.assign(ratio=df["RP"] / df["HP"])
-    since = min(PREMIUM_SINCE, int(df["date"].dt.year.max()) - 5)   # 過去時点まででの推定(バックテスト)にも対応
+    since = min(PREMIUM_SINCE, int(df["date"].dt.year.max()) - 5)   # 過去時点まで(バックテスト)でも使う
     d = d[(d["ratio"] > 1.0005) & (d["ratio"] < 1.45) & (d["date"].dt.year >= since)].copy()
     d["band"] = band_of(d["rp_usd"] / d["ratio"]).to_numpy()
     cell = d.groupby(["house", "band"])["ratio"].agg(["median", "size"])
@@ -94,14 +90,14 @@ def estimate_rho(p):
 
 def calibrate(df, hed, verbose=True):
     need = {"HP", "Title", "Height", "Width", "Edition", "Medium"}
-    if not need <= set(df.columns):                 # HP などの列が無い CSV -> 設定値を使う
+    if not need <= set(df.columns):                 # HP などの列がない CSV -> 設定値
         if verbose:
             print(f"[calib] 列が無いので推定しない(設定値を使う): {sorted(need - set(df.columns))}")
         return None
     prem = buyer_premium(df)
     pairs = repeat_pairs(df, residuals(df, hed))
     rho = estimate_rho(pairs)
-    if "全ペア" not in rho.index:                  # ペアが少なすぎる(過去時点まで) -> h3 の設定値を使う
+    if "全ペア" not in rho.index:                  # ペアが少なすぎる -> h3 の設定値
         if verbose:
             print(f"[calib] リピートセールが {len(pairs)} 組しかないので rho は設定値を使う")
         return {"premium": prem, "rho": None, "rho_table": rho, "pairs": pairs}

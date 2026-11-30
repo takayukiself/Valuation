@@ -1,35 +1,29 @@
 # -*- coding: utf-8 -*-
 """
-入力シート(Excel)から、作品ごとの TV 表・グラフと顧客向け購入提案書(A4 1 枚)を作る
-==================================================================================
-    python3 code/proposal/make_proposal.py --init   # data/proposal_input/input.xlsx(入力シート)を作る。既にあれば作らない
-    python3 code/proposal/make_proposal.py          # input.xlsx の「作品」シートの各行について提案書を作る
+入力シート(Excel)から作品ごとの TV 表・グラフと顧客向け購入提案書(A4 1 枚)
+    python3 hedonic/code/proposal/make_proposal.py --init   # data/proposal_input/input.xlsx を作成
+    python3 hedonic/code/proposal/make_proposal.py          # 作品シートの各行
 
-入力はすべて data/proposal_input/input.xlsx で行う(Python を触る必要はない)。
-    「作品」シート: 1 行 = 1 作品。作家・種別・ハウス・開催地はプルダウンから選ぶ(モデルにある名前の一覧)。
-                   「作成」列に ○ を付けた行だけ作る(全行空欄なら全行)。
-    「設定」シート: 為替レート・手数料・推奨基準・保有年数・持続率 rho・提案者名。
-    画像: data/proposal_input/images/ にファイルを置き、「画像ファイル」列にファイル名を書く。空欄なら枠だけ出る
-          (後から画像を置いて再実行すれば差し込まれる)。
+入力: data/proposal_input/input.xlsx
+    作品シート: 1 行 1 作品。作家・種別・ハウス・開催地はプルダウン。作成列に ○ の行のみ(全行空欄なら全行)。
+    設定シート: 為替・手数料・推奨基準・保有年数・rho・提案者名。
+    画像: data/proposal_input/images/ に置いて画像ファイル列にファイル名。空欄なら枠のみ。
 
-立場: 顧客の購入から売却までを仲介する。顧客の負担は
+仲介の前提:
     取得コスト = 提示価格 x (1 + 購入手数料)
     売却手取り = 売却時の市場価格 x (1 - 売却手数料)
-市場価格はオークション落札価格(買い手手数料込み)相当とみなし、hedonic_3 の TV 分布(USD)を使う。
-金額は「設定」シートの為替レートで円にして表示する(入力の提示価格も円)。
-
-使うモデル: results/ の最新フォルダの model.pkl(提案書もそのフォルダの proposals/ に出る = どのモデルで作ったか分かる)
+市場価格 = 落札価格(買い手手数料込み)相当、hedonic_3 の TV 分布(USD)。表示は設定シートの為替で円。
+モデル: results/ の最新の model.pkl(出力も同じフォルダの proposals/)。
 
 出力: results/<日時>/proposals/<日付>_<作家>_<タイトル or サイズ>/
-    tv_table.csv   保有年数ごとの市場価格の分布・手取り・元本確保確率・年率リターンの分位点(円)
-    tv_chart.png   市場価格の見通しのグラフ
-    proposal.pdf   顧客向け購入提案書 A4 1 枚
-    results/<日時>/proposals/summary.csv  今回作った全作品の判定一覧
+    tv_table.csv   保有年数ごとの市場価格・手取り・元本確保確率・年率リターンの分位点(円)
+    tv_chart.png
+    proposal.pdf
+    proposals/summary.csv  判定一覧
 
-元本確保確率: 保有 h 年後の売却手取りが取得コストを上回る確率(要求収益率 0 のとき)。
-推奨購入上限: 元本確保確率が「推奨基準」になる提示価格。損益分岐価格: 同 50%(= 年率リターン中央値 0)。
-どちらも購入価格による条件付け(持続率 rho)込みで二分法で解く。
-判定: 提示価格 <= 推奨購入上限 なら「推奨」、<= 損益分岐価格 なら「条件付き」、それ以外は「見送り」。
+元本確保確率: h 年後の売却手取り > 取得コスト の確率。
+推奨購入上限: 元本確保確率 = 推奨基準 の提示価格。損益分岐価格: 同 50%。rho 込みで二分法。
+判定: 提示価格 <= 推奨購入上限 -> 推奨、<= 損益分岐価格 -> 条件付き、それ以外 -> 見送り。
 """
 import os, sys, re, pickle, argparse, datetime
 from types import SimpleNamespace

@@ -1,18 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-Art_Pricing の一括実行(ふだんはこれだけ)
-=========================================
+一括実行
     cd Art_Pricing
-    python3 run_all.py                       # 変更があった手法だけ実行 → 手法の比較・作品の予測 → reports/ に PDF を集める
-    python3 run_all.py hedonic               # 手法を指定(複数可: hedonic hedonic_est gradient_boosting)
-    python3 run_all.py --force               # 変更が無くても実行
-    python3 run_all.py --memo "メモ"          # 各結果フォルダの run_info.json に残す
-    python3 run_all.py --skip-backtest       # バックテストを省く(手法の比較は前回のバックテストのまま)
+    python3 run_all.py                    # 変更のある手法 -> common -> reports/
+    python3 run_all.py hedonic            # 手法を指定(複数可)
+    python3 run_all.py --force
+    python3 run_all.py --memo "メモ"       # run_info.json に残す
+    python3 run_all.py --skip-backtest    # 手法の比較は前回のバックテストのまま
 
-順番: hedonic → hedonic_est → gradient_boosting → common(手法の比較・作品の予測)
-    hedonic_est・gradient_boosting・common は hedonic の結果を使うので、この順で実行する。
-    手法ごとの中身は common/code/run_method.py と common/code/paths.py の STEPS。
-最後に、各手法の最新の結果フォルダの PDF を reports/ にコピーする(同じ名前で上書き。元は results/ に残る)。
+順番: hedonic -> hedonic_est -> gradient_boosting -> common(後の 3 つは hedonic の結果を使う)
+最後に各手法の最新 PDF を reports/ にコピー(上書き)。
 """
 import os, sys, glob, shutil, argparse, subprocess
 

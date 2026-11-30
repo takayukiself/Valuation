@@ -1,20 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-1 つの手法(または共通)を実行し、その results/<日時>/ に結果をまとめる。普段は Art_Pricing/run_all.py から呼ばれる
-==============================================================================
-    python3 common/code/run_method.py hedonic            # コードかデータが前回から変わっていれば実行
-    python3 common/code/run_method.py hedonic --force    # 変わっていなくても実行
-    python3 common/code/run_method.py hedonic --memo "σ を作家×種別に変更"   # 実行情報にメモを残す
-    python3 common/code/run_method.py hedonic --skip-backtest               # バックテストを省く
-    手法: hedonic / hedonic_est / gradient_boosting / common(手法の比較・作品の予測)
+1 手法(または common)を実行して results/<日時>/ にまとめる。通常は run_all.py から。
+    python3 common/code/run_method.py hedonic [--force] [--memo "..."] [--skip-backtest]
+    手法: hedonic / hedonic_est / gradient_boosting / common
 
-手順:
-  0. data/raw/ の最新スナップショットが前回の取り込みから変わっていれば ingest_sheets.py で data/clean/ を、
-     extract_galleries.py でギャラリーの所属の推移(data/reference/gallery_history.csv)を作り直す
-     (どのスナップショットを取り込んだかは data/clean/_raw_fingerprint.txt に残す。全手法で共通)
-  1. 前回の結果(results/ の最新フォルダ)とコード・データの指紋を比べ、同じなら何もしない
-  2. results/<YYYY-MM-DD_HHMM>/ を作り、paths.STEPS の手順を順に実行
-  3. 途中で失敗したら、そのフォルダ名の末尾に _failed を付ける
+0. data/raw/ の最新が前回の取り込みと違えば ingest_sheets.py・extract_galleries.py
+   (取り込み済みのスナップショットは data/clean/_raw_fingerprint.txt)
+1. 前回の結果と指紋が同じなら何もしない
+2. results/<YYYY-MM-DD_HHMM>/ を作って paths.STEPS を順に実行
+3. 失敗したらフォルダ名に _failed
 """
 import os, sys, argparse, subprocess, time
 
@@ -23,7 +17,7 @@ if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths                                      # noqa: E402
 
-STEPS = paths.STEPS                               # 手法ごとのステップは paths.py で定義
+STEPS = paths.STEPS                               # ステップは paths.STEPS
 
 
 def run(script, env, *args):
@@ -43,7 +37,7 @@ def main():
     prev = paths.read_info(paths.runs()[-1]) if paths.runs() else {}
     fp_prev = prev.get("指紋", {})
 
-    # 0. 原本が変わっていれば取り込み直す
+    # 0. 原本が変わっていれば取り込み直し
     raw = paths.latest_raw()
     fp = paths.fingerprint()
     stamp = os.path.join(paths.CLEAN, "_raw_fingerprint.txt")

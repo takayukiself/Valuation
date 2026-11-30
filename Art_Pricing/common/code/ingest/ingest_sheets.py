@@ -1,23 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-Q3 形式の「Data Sheet」(Google スプレッドシート)を読み、分析用 CSV を data/clean/ に書き出す
-==========================================================================================
-    python3 code/ingest/ingest_sheets.py                          # sheets_config.json の各シートを API で読む(非公開のまま)
-    python3 code/ingest/ingest_sheets.py --local data/raw/2026Q3  # ローカルのフォルダから読む(API 不要)
-        フォルダには「ファイル > ダウンロード > Microsoft Excel (.xlsx)」したブック(Data Sheet タブを
-        全部読む)か、タブ単位の CSV を置く。ブック内に作家が複数タブあればタブ名で作家を分ける。
-
-その後:  python3 run_all.py   (取り込みも含めて一括。data/raw/ の最新フォルダが変わっていれば自動で取り込む)
+Data Sheet(Google スプレッドシート, Q3 形式) -> data/clean/ の作家別 CSV
+    python3 common/code/ingest/ingest_sheets.py                          # sheets_config.json のシートを API で
+    python3 common/code/ingest/ingest_sheets.py --local data/raw/2026Q3  # ローカル(.xlsx か タブ単位の .csv)
+    .xlsx は Data Sheet タブを全部読む。1 ブックに複数作家ならタブ名で分ける。
+    run_all.py からは data/raw/ の最新が変わったときだけ呼ばれる。
 
 認証(サービスアカウント):
-  1. Google Cloud でプロジェクトを作り「Google Sheets API」を有効化
-  2. サービスアカウントを作成し JSON キーをダウンロード -> sheets_config.json の "credentials" にパス
-  3. 各スプレッドシートをサービスアカウントのメール(xxx@xxx.iam.gserviceaccount.com)に「閲覧者」で共有
+  1. Google Cloud で Sheets API を有効化
+  2. サービスアカウントの JSON キー -> sheets_config.json の "credentials"
+  3. 各シートをサービスアカウントのメールに閲覧者で共有
 
-Q3 シートの列(2 行目が見出し):
+Q3 列(2 行目が見出し):
   落札日, オークション, 開催国, 種別, 素材, EST下値 (USD), EST上値 (USD), RP (USD), HP（USD）,
   サイズ, 単価（HP-USD）, 上値超過率, 落札表現, [Ed.]
-金額は全て USD 換算済み。RP = 買い手手数料込み, HP = ハンマープライス。RP=0 は不落札。
+USD 換算済み。RP = 買い手手数料込み, HP = ハンマー。RP=0 は不落札。
 """
 import os, re, glob, json, argparse
 import numpy as np, pandas as pd
@@ -30,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "sheets_config.json")
 OUT_DIR = paths.CLEAN
 
-# 都市名で入っている開催地を国(地域)名に寄せる
+# 都市名 -> 国(地域)名
 PLACE_MAP = {
     "要確認": "Unknown", "New York": "USA", "Los Angeles": "USA", "Chicago": "USA",
     "London": "UK", "Paris": "France", "Tokyo": "Japan", "Seoul": "South Korea",
@@ -82,7 +79,7 @@ def load_config(path=CONFIG):
 
 # ---------------- 読み込み(API / ローカル CSV) ----------------
 def _to_frame(rows):
-    """シートの全セル(list of list)から、'落札日' を含む行を見出しとして DataFrame に。"""
+    """'落札日' を含む行を見出しにして DataFrame 化。"""
     hdr = next((i for i, r in enumerate(rows) if "落札日" in [c.strip() for c in r]), None)
     if hdr is None:
         raise ValueError("見出し行(落札日 を含む行)が見つからない")
@@ -124,8 +121,7 @@ def _cell(v):
 
 
 def read_local(folder, name_map):
-    """フォルダ内の (a) Google スプレッドシートから「ダウンロード > Microsoft Excel」した .xlsx
-    (Data Sheet で始まるタブを全部読む)と (b) タブ単位で書き出した .csv の両方を読む。"""
+    """フォルダ内の .xlsx(Data Sheet* タブ全部)と .csv(タブ単位)を読む。"""
     for f in sorted(glob.glob(os.path.join(folder, "*"))):
         base = os.path.basename(f)
         if base.startswith(("~$", ".")):
@@ -136,7 +132,7 @@ def read_local(folder, name_map):
             if not tabs:
                 print(f"  skip(Data Sheet タブが無い): {base}  タブ={list(book)}")
             for t in tabs:
-                # 1 ブック 1 作家ならファイル名、複数作家ならタブ名の Data Sheet 以降を作家名に
+                # 1 ブック 1 作家ならファイル名、複数ならタブ名の Data Sheet 以降
                 key = _jp_name(base) if len(tabs) == 1 else t.strip()[len(WORKSHEET_PREFIX):].strip(" ▶︎-_")
                 rows = [[_cell(v) for v in r] for r in book[t].itertuples(index=False)]
                 yield name_map.get(key, key), _to_frame(rows)
@@ -158,7 +154,7 @@ def normalize(artist, raw):
     d = d[d["Auction_date"].notna() | d["RP"].notna()].copy()
     out = pd.DataFrame(index=d.index)
     out["Artist"] = artist
-    out["Motif"] = np.nan                                 # 今後シートに列が来たらここで取り込む
+    out["Motif"] = np.nan                                 # シートに列が増えたらここ
     out["Medium"] = d["Medium"].map(lambda v: MEDIUM_MAP.get(v, v) if pd.notna(v) else "Unknown")
     out["Material"] = d.get("Material")
     dates = d["Auction_date"].map(parse_date)
@@ -182,9 +178,7 @@ def normalize(artist, raw):
     return out[OUT_COLS].reset_index(drop=True)
 
 
-# ============================================================
-#  Mutual Art Raw Data タブ(作品明細)— 既定のソース
-# ============================================================
+# ---------------- Mutual Art Raw Data タブ(作品明細、既定のソース) ----------------
 RAW_TAB = "Mutual Art Raw Data"
 SKIP_BOOK = "【キャンバス】"               # 【全実績】と重複するキャンバス限定ブックは読まない
 RAW_MEDIUM_MAP = {**MEDIUM_MAP, "Textile": "Textile", "Installation Art": "Other", "要確認": "Unknown"}
@@ -208,7 +202,7 @@ def parse_creation_year(v):
 
 
 def read_raw_local(folder):
-    """フォルダ内の .xlsx から Mutual Art Raw Data タブだけを読む(人間判定=True の行)。"""
+    """.xlsx の Mutual Art Raw Data タブのみ(人間判定=True の行)。"""
     import openpyxl, unicodedata
     for f in sorted(glob.glob(os.path.join(folder, "*.xlsx"))):
         base = unicodedata.normalize("NFC", os.path.basename(f))
@@ -282,7 +276,7 @@ def main():
     if a.source == "raw":
         if not a.local:
             raise SystemExit("--source raw は現状 --local(xlsx フォルダ)のみ対応")
-        for old in glob.glob(os.path.join(a.out, "*.csv")):      # 前回の出力を入れ替え
+        for old in glob.glob(os.path.join(a.out, "*.csv")):      # 前回の出力と入れ替え
             os.remove(old)
         summ = []
         for base, raw in read_raw_local(a.local):
